@@ -37,15 +37,14 @@ func get_enemy_type():
 	return 'hive'
 
 
-func _update_facing(delta: float):
-	"""Point the sprite the way it's actually moving this frame - identical
-	rotation math to enemies/enemy_yellow.gd's BeeEnemy._update_facing(), so
-	an external path controller (enemies/hive_solo.gd) can drive this
-	enemy's facing the same way enemies/yellow_solo.gd already does for a
-	BeeEnemy."""
-	if delta <= 0.0:
-		return
-	var velocity = (position - last_position) / delta
-	if velocity.length() >= facing_min_speed:
-		rotation = velocity.angle() - Vector2.DOWN.angle()
-	last_position = position
+# ===== ENGINE ANIMATION =====
+# The hive's propulsion rings (see enemies/anim/hive_sprite.gd) switch off one
+# at a time, nearest the hive first, when it stops, and switch back on the
+# same way when it starts moving. enemies/hive_solo.gd and
+# enemies/hive_squad.gd call this when they enter/leave their HOLD and JITTER
+# phases. Anything else that moves a hive (e.g. the gray hive's drift) never
+# calls it, so its rings just stay on.
+func set_engine_on(on: bool) -> void:
+	var spr := get_node_or_null("Sprite2D")
+	if spr and spr.has_method("set_engine_on"):
+		spr.set_engine_on(on)

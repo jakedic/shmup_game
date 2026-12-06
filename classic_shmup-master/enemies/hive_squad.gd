@@ -179,6 +179,11 @@ func _is_off_screen(pos: Vector2) -> bool:
 func _enter_phase(phase: Phase) -> void:
 	_phase = phase
 	_phase_time = 0.0
+	# Rings/thruster animation only while the hives are actually moving.
+	var engine_on: bool = phase != Phase.HOLD and phase != Phase.JITTER
+	for e in _members:
+		if is_instance_valid(e) and e.has_method("set_engine_on"):
+			e.set_engine_on(engine_on)
 	match phase:
 		Phase.DESCEND:
 			if _stop >= _meets.size():

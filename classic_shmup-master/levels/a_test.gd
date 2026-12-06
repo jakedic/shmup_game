@@ -3,16 +3,17 @@
 # Scratch level for small, one-off tests. (The full tutorial practice run that
 # used to live here moved to levels/level_0.gd on 2026-11-06.)
 #
-# CURRENT TEST: the rainbow astroid boss on its own
-# (enemies/boss_rainbow_astroid.tscn - all its moves and timings are in
-# enemies/boss_rainbow_astroid.gd). Beat it and the level ends (back to the
-# Test menu). Same boss that ends level_0.
+# CURRENT TEST: two hive enemies (enemies/enemy_hive.tscn, now using the
+# animated beehive sprite in enemies/anim/hive_frames.tres) doing their normal
+# solo march (enemies/hive_solo.gd), side by side - to check performance with
+# the new animation. Clear both and the level ends (back to the Test menu).
 #
 # Tests run here so far:
 #   3b  Bubbles (absorb the 3 green bubbles)          - done 2026-11-06
 #   5a  Using Bubbles: Shoot (cosmic storm)
 #   5b  Using Bubbles: Jump (armored mediums)
-#   Rainbow astroid boss                              - CURRENT (2026-11-24)
+#   Rainbow astroid boss                              - done 2026-11-24
+#   Two animated hives (performance check)            - CURRENT (2026-12-06)
 #
 # To go back to testing a tutorial wave, point _test_wave() at it again
 # (e.g. `await _wave_5b()`).
@@ -33,10 +34,9 @@ func _ready() -> void:
 
 func _test_wave() -> void:
 	_set_abilities(true, true, true)   # shoot, jump and absorb all on
-	clear_challenge()                  # no mission panel for the boss
-	var boss = BOSS_RAINBOW_ASTROID.instantiate()
-	add_child(boss)
-	boss.start()
+	clear_challenge()                  # no mission panel for this test
+	spawn_hive_wave({"enemy": ENEMY_HIVE, "start_side": Side.TOP, "start_percent": 0.3, "end_side": Side.BOTTOM, "end_percent": 0.3})
+	spawn_hive_wave({"enemy": ENEMY_HIVE, "start_side": Side.TOP, "start_percent": 0.7, "end_side": Side.BOTTOM, "end_percent": 0.7})
 
 
 ## Same end result as absorbing a gray bee, minus the beam / hitstop.

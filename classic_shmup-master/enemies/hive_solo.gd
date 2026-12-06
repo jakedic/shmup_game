@@ -154,6 +154,9 @@ func _on_enemy_died(value: int) -> void:
 func _enter_phase(phase: Phase) -> void:
 	_phase = phase
 	_phase_time = 0.0
+	# Rings/thruster animation only while it's actually moving.
+	if is_instance_valid(_enemy) and _enemy.has_method("set_engine_on"):
+		_enemy.set_engine_on(phase == Phase.MOVE)
 	if phase == Phase.JITTER:
 		_jitter_timer = 0.0  # re-roll on the first frame
 

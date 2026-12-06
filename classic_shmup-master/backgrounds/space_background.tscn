@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://backgrounds/space_background.gd" id="1_spacebg"]
+
+[node name="SpaceBackground" type="Node2D"]
+texture_filter = 2
+position = Vector2(120, 160)
+scale = Vector2(1.1, 1.1)
+script = ExtResource("1_spacebg")

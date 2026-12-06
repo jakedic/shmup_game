@@ -1,8 +1,8 @@
 [gd_scene format=3 uid="uid://dy0txox5j1gpm"]
 
 [ext_resource type="Script" uid="uid://bk6nohmeab783" path="res://enemies/enemy_hive.gd" id="1_hive"]
-[ext_resource type="Texture2D" uid="uid://sseusdohigj5" path="res://Art assets/Player assets and transformations/Hive.png" id="2_hive"]
-[ext_resource type="Texture2D" uid="uid://dn1edfs6n7tjr" path="res://Mini Pixel Pack 3/Effects/Explosion (16 x 16).png" id="3_hive"]
+[ext_resource type="SpriteFrames" path="res://enemies/anim/hive_frames.tres" id="2_hiveanim"]
+[ext_resource type="Script" path="res://enemies/anim/hive_sprite.gd" id="3_hivesprite"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_hive"]
 size = Vector2(32, 20)
@@ -22,50 +22,9 @@ tracks/0/keys = {
 "values": [0]
 }
 
-[sub_resource type="Animation" id="Animation_hive_explode"]
-resource_name = "explode"
-length = 0.4
-tracks/0/type = "value"
-tracks/0/imported = false
-tracks/0/enabled = true
-tracks/0/path = NodePath("Sprite2D:hframes")
-tracks/0/interp = 1
-tracks/0/loop_wrap = true
-tracks/0/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [6]
-}
-tracks/1/type = "value"
-tracks/1/imported = false
-tracks/1/enabled = true
-tracks/1/path = NodePath("Sprite2D:texture")
-tracks/1/interp = 1
-tracks/1/loop_wrap = true
-tracks/1/keys = {
-"times": PackedFloat32Array(0),
-"transitions": PackedFloat32Array(1),
-"update": 1,
-"values": [ExtResource("3_hive")]
-}
-tracks/2/type = "value"
-tracks/2/imported = false
-tracks/2/enabled = true
-tracks/2/path = NodePath("Sprite2D:frame")
-tracks/2/interp = 1
-tracks/2/loop_wrap = true
-tracks/2/keys = {
-"times": PackedFloat32Array(0, 0.4),
-"transitions": PackedFloat32Array(1, 1),
-"update": 0,
-"values": [0, 5]
-}
-
 [sub_resource type="AnimationLibrary" id="AnimationLibrary_hive"]
 _data = {
-&"RESET": SubResource("Animation_hive_reset"),
-&"explode": SubResource("Animation_hive_explode")
+&"RESET": SubResource("Animation_hive_reset")
 }
 
 [node name="HiveEnemy" type="Area2D" unique_id=2015813677 groups=["enemies"]]
@@ -73,10 +32,28 @@ collision_layer = 3
 collision_mask = 3
 script = ExtResource("1_hive")
 
-[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1065836073]
+[node name="Sprite2D" type="AnimatedSprite2D" parent="." unique_id=1065836073]
 rotation = 3.1415927
-scale = Vector2(0.056, 0.056)
-texture = ExtResource("2_hive")
+scale = Vector2(0.275, 0.275)
+sprite_frames = ExtResource("2_hiveanim")
+animation = &"body"
+autoplay = "body"
+script = ExtResource("3_hivesprite")
+
+[node name="Ring1" type="AnimatedSprite2D" parent="Sprite2D"]
+use_parent_material = true
+sprite_frames = ExtResource("2_hiveanim")
+animation = &"ring1"
+
+[node name="Ring2" type="AnimatedSprite2D" parent="Sprite2D"]
+use_parent_material = true
+sprite_frames = ExtResource("2_hiveanim")
+animation = &"ring2"
+
+[node name="Ring3" type="AnimatedSprite2D" parent="Sprite2D"]
+use_parent_material = true
+sprite_frames = ExtResource("2_hiveanim")
+animation = &"ring3"
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=734679252]
 shape = SubResource("RectangleShape2D_hive")
