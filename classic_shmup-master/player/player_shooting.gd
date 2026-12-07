@@ -21,8 +21,14 @@ static func muzzle(player: Node2D, y_offset: float = -8.0) -> Vector2:
 	y_offset px above (negative) or below (positive) player.position."""
 	return ship_center(player) + Vector2(0, y_offset)
 
+const PlayerHiveShot := preload("res://player/player_hive_shot.gd")
+
 static func handle_shoot_input(player: Player, delta: float) -> void:
 	"""Check for shoot input and handle shooting"""
+	if player.current_form == 'hive':
+		# Hive form fires honey-wall volleys and can plant to fire in place.
+		PlayerHiveShot.handle_input(player, delta)
+		return
 	if player.current_form == 'yellow':
 		# Yellow form replaces normal tap-fire with hold-to-charge/release-to-fire.
 		PlayerChargeShot.handle_input(player, delta)
@@ -57,11 +63,24 @@ static func get_current_bullet_type(player: Player) -> PackedScene:
 		return player.bullet_yellow_scene if player.bullet_yellow_scene else player.bullet_scene
 	return player.bullet_scene
 
+# Split Shot (orange power-up): the two extra shots go this far left/right.
+const SPLIT_SHOT_ANGLE_DEG := 45.0
+
 static func shoot_single(player: Player, bullet_type: PackedScene) -> void:
-	"""Shoot a single bullet"""
+	"""Shoot a single bullet (plus Split Shot's two side shots if owned)."""
 	var bullet = create_bullet(bullet_type)
 	if bullet:
 		launch_bullet(player, bullet, muzzle(player))
+	if Stats.get_stat("player", "split_shot"):
+		for angle_deg in [-SPLIT_SHOT_ANGLE_DEG, SPLIT_SHOT_ANGLE_DEG]:
+			var side = create_bullet(bullet_type)
+			if side == null:
+				continue
+			GameShell.game_root().add_child(side)
+			configure_bullet(side)
+			if side.has_method("start"):
+				side.start(muzzle(player), Vector2.UP.rotated(deg_to_rad(angle_deg)))
+			player.player_shot.emit(side)
 
 static func shoot_multiple(player: Player, bullet_type: PackedScene) -> void:
 	"""Shoot multiple bullets in a spread"""
@@ -103,7 +122,7 @@ static func create_bullet(bullet_type: PackedScene) -> Node2D:
 static var _damage_carry: float = 0.0
 
 static func _whole_damage_for_next_shot(damage: float) -> int:
-	"""Enemy health is whole numbers, but multipliers (Sharpened Rounds x1.5 /
+	"""Enemy health is whole numbers, but multipliers (High-Powered Rounds x1.5 /
 	x1.75, the gray form's x1.5) make damage fractional. Rounding would turn
 	1.5, 1.75 and 2 all into 2. Instead each shot does the whole part, and the
 	fraction builds up until it adds an extra point to a shot - so the
@@ -132,6 +151,8 @@ static func configure_bullet(bullet: Node2D) -> void:
 		bullet.set_penetration_count(int(b.get("penetration_count", 0)))
 	if "max_distance" in bullet:
 		bullet.max_distance = b.max_distance
+	if "enemy_bullet_blocks" in bullet:
+		bullet.enemy_bullet_blocks = int(b.get("enemy_bullet_blocks", 0))
 	if "distance_damage_bonus" in bullet:
 		bullet.distance_damage_bonus = float(b.get("distance_damage_bonus", 0.0))
 	if "homing_enabled" in bullet:

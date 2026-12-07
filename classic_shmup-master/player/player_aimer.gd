@@ -1,4 +1,4 @@
-## "Bullseye" yellow power-up aimer (player/player_powerups.gd -
+## "Hawkeyed" yellow power-up aimer (player/player_powerups.gd -
 ## yellow_bullseye). While Stats "player"/"has_aimer" is on, a bullseye
 ## (circle with four lines through it) sits on the nearest enemy straight
 ## ahead of the ship - the one the main shot would hit if fired now

@@ -51,11 +51,12 @@ func _process(delta: float) -> void:
 		any_left = true
 		# Fixed slots around the ring - a destroyed astroid leaves a gap
 		# rather than the others closing ranks.
-		a.position = center + Vector2.from_angle(_angle + TAU * i / n) * radius
+		# squad_move_to: a sticky astroid lags behind its slot (BaseEnemy).
+		a.squad_move_to(center + Vector2.from_angle(_angle + TAU * i / n) * radius)
 		a.rotation += delta * 0.8
 	if is_instance_valid(bomb):
 		any_left = true
-		bomb.position = center
+		bomb.squad_move_to(center)
 
 	if not any_left:
 		queue_free()

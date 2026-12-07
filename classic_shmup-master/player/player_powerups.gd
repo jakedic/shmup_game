@@ -25,7 +25,7 @@ class_name PlayerPowerUps
 const YELLOW_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "yellow_pollen_shot",
-		"name": "Pollen Shot",
+		"name": "Secondary Shot: Pollen",
 		"description": "While holding shoot, the ship also fires wiggling pollen balls from its left and right sides. They barely do damage, but each hit may pollinate the enemy.",
 		"levels": [
 			{"summary": "20% pollination per hit", "stats": {"player": {"has_pollen_shot": {"op": "set", "value": true}}, "pollen": {"status_effect_chance": {"op": "set", "value": 0.2}}}},
@@ -36,7 +36,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "yellow_piercing_pollen",
 		"name": "Cross-Pollination",
-		"description": "The first enemy your main shot hits sprays a cone of pollen behind it. Each other enemy in the cone may become pollinated - and leaves a patch of pollen residue where it was.",
+		"description": "The first enemy your main shot hits sprays a cone of pollen behind it. Each other enemy in the cone may become pollinated and leaves a patch of pollen residue where it was.",
 		"levels": [
 			{"summary": "20% per enemy in the cone", "stats": {"bullet": {
 				"status_effect_name": {"op": "set", "value": "pollinated"},
@@ -73,7 +73,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_pollen_pop",
-		"name": "Pollen Pop",
+		"name": "Spore Burst",
 		"description": "Jumping on a bubble leaves pollen over the whole blast area. Enemies passing through it have a 50% chance to become pollinated.",
 		"levels": [
 			{"summary": "Residue lasts 2.5s", "stats": {"pollen": {"jump_pop_residue_mult": {"op": "set", "value": 1.0}}}},
@@ -83,7 +83,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_pollen_wake",
-		"name": "Pollen Wake",
+		"name": "Pollinated Orb",
 		"description": "A fully charged bubble leaves a trail of pollen behind it until it runs out of charges. Enemies passing through have a 50% chance to become pollinated.",
 		"levels": [
 			{"summary": "Trail lasts 2.5s", "stats": {"pollen": {"bubble_trail_duration_mult": {"op": "set", "value": 1.0}}}},
@@ -109,7 +109,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		# Only offered once the player owns a pollen source (see
 		# POLLINATION_SOURCE_POWERUP_IDS) - it does nothing without one.
 		"requires_pollination_source": true,
-		"name": "Wide Bloom",
+		"name": "Pollen Reach",
 		"description": "Shots that hit a pollinated enemy can bounce to enemies farther away.",
 		"levels": [
 			{"summary": "Bounce range x1.25 (50px)", "stats": {"pollen": {"bounce_radius_mult": {"op": "set", "value": 1.25}}}},
@@ -122,7 +122,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		# Only offered once the player owns a pollen source (see
 		# POLLINATION_SOURCE_POWERUP_IDS) - it does nothing without one.
 		"requires_pollination_source": true,
-		"name": "Pollen Split",
+		"name": "Spore Scatter",
 		"description": "When a shot bounces off a pollinated enemy, extra shots also fly out to other enemies in range.",
 		"levels": [
 			{"summary": "+1 extra shot", "stats": {"pollen": {"extra_bounce_shots": {"op": "set", "value": 1}}}},
@@ -185,7 +185,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_bullseye",
-		"name": "Bullseye",
+		"name": "Hawkeyed",
 		"description": "An aimer marks the enemy your shot will hit, and your shots fly faster.",
 		"levels": [
 			{"summary": "Shot speed x1.25", "stats": {"player": {"has_aimer": {"op": "set", "value": true}}, "bullet": {"speed": {"op": "mult", "value": 1.25}}}},
@@ -195,7 +195,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_heavy_rounds",
-		"name": "Heavy Rounds",
+		"name": "Focused Fire",
 		"description": "Your main shot fires half as often but does triple damage and passes through enemies.",
 		# shoot_cooldown x2 = half the fire rate (in yellow form this also
 		# doubles the charge time - see PlayerChargeShot). Damage and the
@@ -239,11 +239,221 @@ const POLLINATION_SOURCE_POWERUP_IDS: Array[String] = [
 	"yellow_pollen_wake",
 ]
 
+## ===== ORANGE POWER-UPS =====
+##
+## Granted by hive (orange) power bubbles - two bubbles fused where the first
+## one held a beehive enemy (HiveEnemy.get_enemy_type() == "hive") - and
+## offered in the shop / end-of-level choice like the yellow ones. Shown as
+## "ORANGE" in the test picker. Most of what they do lives in
+## player/player_honey_powers.gd (sticky walls / globs / kills), the
+## honeycomb shields in player/player_honeycombs.gd, the honey secondary
+## shot in player/player_honey_shot.gd, and the sticky changes (Extra
+## Sticky, Attracting Flys) in status_effects/sticky_status.gd. Their stats
+## are in the "honey" category of stats.gd.
+const ORANGE_POWERUPS: Array[Dictionary] = [
+	{
+		"id": "hive_honey_shot",
+		# player/player_honey_shot.gd. Sticky normally lasts 4s (sticky_status.gd DURATION).
+		"name": "Secondary Shot: Honey",
+		"description": "While holding shoot, the ship also fires two honey globs, 45 degrees to the left and right. They make enemies sticky.",
+		"levels": [
+			{"summary": "Sticky lasts 4s", "stats": {"honey": {"shot_sticky_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Sticky lasts 6s", "stats": {"honey": {"shot_sticky_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Sticky lasts 7s", "stats": {"honey": {"shot_sticky_mult": {"op": "set", "value": 1.75}}}},
+		],
+	},
+	{
+		"id": "hive_sticky_burst",
+		# player/player_honey_powers.gd on_enemy_died().
+		"name": "Sticky Burst",
+		"description": "Killing an enemy has a chance to burst it into 8 honey globs that fly outward and make enemies sticky.",
+		"levels": [
+			{"summary": "30% chance per kill", "stats": {"honey": {"burst_chance": {"op": "set", "value": 0.3}}}},
+			{"summary": "40% chance per kill", "stats": {"honey": {"burst_chance": {"op": "set", "value": 0.4}}}},
+			{"summary": "50% chance per kill", "stats": {"honey": {"burst_chance": {"op": "set", "value": 0.5}}}},
+		],
+	},
+	{
+		"id": "hive_gooey_landing",
+		# PlayerMovement.on_dash_end() -> PlayerHoneyPowers.fire_jump_walls().
+		"name": "Gooey Landing",
+		"description": "Landing a jump also fires 3 honey walls forward. They damage enemies and make them sticky.",
+		"levels": [
+			{"summary": "Sticky lasts 4s", "stats": {"honey": {"landing_sticky_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Sticky lasts 6s", "stats": {"honey": {"landing_sticky_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Sticky lasts 7s", "stats": {"honey": {"landing_sticky_mult": {"op": "set", "value": 1.75}}}},
+		],
+	},
+	{
+		"id": "hive_adhesive_bubble",
+		# bullets/bubble.gd _on_area_entered() (enemy contact).
+		"name": "Adhesive Bubble",
+		"description": "A bubble that bounces off an enemy makes it sticky.",
+		"levels": [
+			{"summary": "Sticky lasts 4s", "stats": {"honey": {"bubble_sticky_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Sticky lasts 6s", "stats": {"honey": {"bubble_sticky_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Sticky lasts 7s", "stats": {"honey": {"bubble_sticky_mult": {"op": "set", "value": 1.75}}}},
+		],
+	},
+	{
+		"id": "hive_gooey_liftoff",
+		# PlayerMovement.start_dash() -> PlayerHoneyPowers.fire_jump_walls().
+		"name": "Gooey Liftoff",
+		"description": "Starting a jump fires 3 honey walls forward. They damage enemies and make them sticky.",
+		"levels": [
+			{"summary": "Sticky lasts 4s", "stats": {"honey": {"liftoff_sticky_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Sticky lasts 6s", "stats": {"honey": {"liftoff_sticky_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Sticky lasts 7s", "stats": {"honey": {"liftoff_sticky_mult": {"op": "set", "value": 1.75}}}},
+		],
+	},
+	{
+		"id": "hive_extra_sticky",
+		# Normally sticky slows 40% (bosses 20%); this multiplies the slow - see sticky_status.gd.
+		"requires_sticky_source": true,
+		"name": "Extra Sticky",
+		"description": "Sticky slows enemies even more.",
+		"levels": [
+			{"summary": "Sticky slows 50%", "stats": {"honey": {"sticky_slow_mult": {"op": "set", "value": 1.25}}}},
+			{"summary": "Sticky slows 60%", "stats": {"honey": {"sticky_slow_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Sticky slows 70%", "stats": {"honey": {"sticky_slow_mult": {"op": "set", "value": 1.75}}}},
+		],
+	},
+	{
+		"id": "hive_flies",
+		# 0.15 damage every 0.5s x the multiplier - sticky_status.gd FlySwarm.
+		"requires_sticky_source": true,
+		"name": "Attracting Flys",
+		"description": "Sticky enemies attract a swarm of flies that slowly damage them.",
+		"levels": [
+			{"summary": "Flies: 0.3 damage/s", "stats": {"honey": {"fly_damage_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Flies: 0.375 damage/s", "stats": {"honey": {"fly_damage_mult": {"op": "set", "value": 1.25}}}},
+			{"summary": "Flies: 0.45 damage/s", "stats": {"honey": {"fly_damage_mult": {"op": "set", "value": 1.5}}}},
+		],
+	},
+	{
+		"id": "hive_stockpile",
+		# player/player_honeycombs.gd add_stockpile_kill(). The health is a flat run modifier.
+		"requires_comb_source": true,
+		"name": "Honey Stockpile",
+		"description": "While you have a honeycomb, killing sticky enemies fills it with honey. Every 5 sticky kills permanently raises your max health.",
+		"levels": [
+			{"summary": "+1 max health per 5 kills", "stats": {"honey": {"stockpile_health": {"op": "set", "value": 1.0}}}},
+			{"summary": "+1.5 max health per 5 kills", "stats": {"honey": {"stockpile_health": {"op": "set", "value": 1.5}}}},
+			{"summary": "+2 max health per 5 kills", "stats": {"honey": {"stockpile_health": {"op": "set", "value": 2.0}}}},
+		],
+	},
+	{
+		"id": "hive_structural_burst",
+		# bubble.gd create_pop_damage() (bubble_jump_pop) -> PlayerHoneyPowers.grant_comb().
+		"name": "Structural Burst",
+		"description": "Jumping on a bubble to pop it gives you a honeycomb. It circles your ship and blocks the next hit you take. Hold up to 3.",
+		"levels": [
+			{"summary": "Honeycombs last 20s", "stats": {"honey": {"burst_comb_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Honeycombs last 30s", "stats": {"honey": {"burst_comb_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Honeycombs last 35s", "stats": {"honey": {"burst_comb_mult": {"op": "set", "value": 1.75}}}},
+		],
+	},
+	{
+		"id": "hive_waxy_reconstruction",
+		# PlayerHealth.take_damage().
+		"name": "Waxy Reconstruction",
+		"description": "After you take damage, you gain a honeycomb that blocks the next hit.",
+		"levels": [
+			{"summary": "Honeycombs last 20s", "stats": {"honey": {"waxy_comb_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Honeycombs last 30s", "stats": {"honey": {"waxy_comb_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Honeycombs last 35s", "stats": {"honey": {"waxy_comb_mult": {"op": "set", "value": 1.75}}}},
+		],
+	},
+	{
+		"id": "hive_power_comb",
+		# player.gd apply_random_powerup().
+		"name": "Power Comb",
+		"description": "Combining two bubbles into a power also gives you a honeycomb that blocks the next hit.",
+		"levels": [
+			{"summary": "Honeycombs last 20s", "stats": {"honey": {"power_comb_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Honeycombs last 30s", "stats": {"honey": {"power_comb_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Honeycombs last 35s", "stats": {"honey": {"power_comb_mult": {"op": "set", "value": 1.75}}}},
+		],
+	},
+	{
+		"id": "hive_architectural_integrity",
+		# Max honeycombs 3 -> 4 at every level.
+		"requires_comb_source": true,
+		"name": "Architectural Integrity",
+		"description": "You can hold one more honeycomb at a time, and every honeycomb lasts longer.",
+		"levels": [
+			{"summary": "Honeycombs last x1.25", "stats": {"honey": {"comb_duration_mult": {"op": "set", "value": 1.25}, "comb_extra_capacity": {"op": "set", "value": 1}}}},
+			{"summary": "Honeycombs last x1.5", "stats": {"honey": {"comb_duration_mult": {"op": "set", "value": 1.5}, "comb_extra_capacity": {"op": "set", "value": 1}}}},
+			{"summary": "Honeycombs last x1.75", "stats": {"honey": {"comb_duration_mult": {"op": "set", "value": 1.75}, "comb_extra_capacity": {"op": "set", "value": 1}}}},
+		],
+	},
+	{
+		"id": "hive_fabrication",
+		# Power-ups are counted ONCE, when you first get it (Stats.fabrication_powerup_count); the
+		# max-health multiplier itself is added in get_level_stats().
+		"name": "Exceptional Fabrication",
+		"description": "Raises your max health by a percentage for every power-up you have when you pick this up.",
+		"levels": [
+			{"summary": "+1% max health per power-up", "stats": {"honey": {"fabrication_pct": {"op": "set", "value": 0.01}}}},
+			{"summary": "+2% max health per power-up", "stats": {"honey": {"fabrication_pct": {"op": "set", "value": 0.02}}}},
+			{"summary": "+3% max health per power-up", "stats": {"honey": {"fabrication_pct": {"op": "set", "value": 0.03}}}},
+		],
+	},
+	{
+		"id": "hive_bullet_shield",
+		# bullets/bullet.gd handle_enemy_bullet_collision(). The shot is used up after its last block.
+		"name": "Bullet Shield",
+		"description": "Your main shot cancels enemy bullets it touches.",
+		"levels": [
+			{"summary": "Cancels 1 enemy bullet per shot", "stats": {"bullet": {"enemy_bullet_blocks": {"op": "set", "value": 1}}}},
+			{"summary": "Cancels 2 enemy bullets per shot", "stats": {"bullet": {"enemy_bullet_blocks": {"op": "set", "value": 2}}}},
+			{"summary": "Cancels 3 enemy bullets per shot", "stats": {"bullet": {"enemy_bullet_blocks": {"op": "set", "value": 3}}}},
+		],
+	},
+	{
+		"id": "hive_split_shot",
+		# PlayerShooting.shoot_single(). Fire rate x1.1 = time between shots / 1.1.
+		"name": "Split Shot",
+		"description": "Your main shot also fires two extra shots, 45 degrees to the left and right, but every shot's range is 30% shorter.",
+		"levels": [
+			{"summary": "Fire rate normal", "stats": {"player": {"split_shot": {"op": "set", "value": true}, "shoot_cooldown": {"op": "mult", "value": 1.0}}, "bullet": {"max_distance": {"op": "mult", "value": 0.7}}}},
+			{"summary": "Fire rate x1.1", "stats": {"player": {"split_shot": {"op": "set", "value": true}, "shoot_cooldown": {"op": "mult", "value": 0.9091}}, "bullet": {"max_distance": {"op": "mult", "value": 0.7}}}},
+			{"summary": "Fire rate x1.2", "stats": {"player": {"split_shot": {"op": "set", "value": true}, "shoot_cooldown": {"op": "mult", "value": 0.8333}}, "bullet": {"max_distance": {"op": "mult", "value": 0.7}}}},
+		],
+	},
+]
+
+# Power-ups that make enemies sticky. Owning any of these unlocks power-ups
+# flagged "requires_sticky_source" (Extra Sticky, Attracting Flys). (The
+# hive FORM's honey walls also make enemies sticky, but a form isn't owned.)
+const STICKY_SOURCE_POWERUP_IDS: Array[String] = [
+	"hive_honey_shot",
+	"hive_sticky_burst",
+	"hive_gooey_landing",
+	"hive_adhesive_bubble",
+	"hive_gooey_liftoff",
+]
+
+# Power-ups that give honeycombs. Owning any of these unlocks power-ups
+# flagged "requires_comb_source" (Honey Stockpile, Architectural Integrity).
+const COMB_SOURCE_POWERUP_IDS: Array[String] = [
+	"hive_structural_burst",
+	"hive_waxy_reconstruction",
+	"hive_power_comb",
+]
+
 # enemy_type (as returned by e.g. YellowEnemy.get_enemy_type()) -> pool of
 # power-ups that type's power bubbles can grant. Add more enemy types here
 # (e.g. "red") once their power-ups are designed.
 const POWERUPS_BY_ENEMY_TYPE: Dictionary = {
 	"yellow": YELLOW_POWERUPS,
+	"hive": ORANGE_POWERUPS,
+}
+
+# Page / label name for an enemy type's power-ups when it isn't just the
+# type in capitals (the hive's power-ups are the ORANGE ones).
+const ENEMY_TYPE_TITLES: Dictionary = {
+	"hive": "ORANGE",
 }
 
 # enemy_type -> accent color PowerupPopup uses for that type's border/header
@@ -252,6 +462,7 @@ const POWERUPS_BY_ENEMY_TYPE: Dictionary = {
 const ENEMY_TYPE_ACCENT_COLORS: Dictionary = {
 	"yellow": Color(1.0, 0.85882353, 0.2),
 	"gray": Color(0.65, 0.67, 0.72),
+	"hive": Color(1.0, 0.6, 0.15),
 }
 
 # Fallback accent color for a power-up whose enemy type isn't in
@@ -294,7 +505,7 @@ const DEFAULT_ACCENT_COLOR := Color(0.54901961, 0.85098039, 1.0)
 ## power-ups that level (including zero) - see
 ## BaseLevel._offer_run_powerup_choice() / get_random_gray_powerup() below.
 ## All four have 3 levels.
-# How fast a Seeker Rounds (gray_homing) shot can turn toward its target at
+# How fast a Homing Rounds (gray_homing) shot can turn toward its target at
 # level 1, in radians per second (bullets/bullet.gd update_homing()). 1.2
 # (~70 deg/s) bends a shot into an enemy ~30px off its line over 100px of
 # travel; levels 2/3 are x1.3 / x1.6 (~45px / ~60px). Turning is capped and
@@ -304,8 +515,8 @@ const HOMING_BASE_STRENGTH := 1.2
 const GRAY_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "gray_speed_up",
-		"name": "Engine Tune-Up",
-		"description": "Multiplies the ship's movement speed.",
+		"name": "Thruster Boost",
+		"description": "Increases the ship's movement speed.",
 		"levels": [
 			{"summary": "Speed x1.5", "stats": {"player": {"speed": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Speed x1.75", "stats": {"player": {"speed": {"op": "mult", "value": 1.75}}}},
@@ -314,8 +525,8 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_damage_up",
-		"name": "Sharpened Rounds",
-		"description": "Multiplies the damage of the ship's main shot.",
+		"name": "High-Powered Rounds",
+		"description": "Increases the damage of the ship's main shot.",
 		# Enemy health is whole numbers, so fractional damage is averaged out
 		# over a run of shots (x1.5 = shots alternate 1 and 2 damage) - see
 		# PlayerShooting.configure_bullet().
@@ -328,7 +539,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "gray_health_up",
 		"name": "Reinforced Hull",
-		"description": "Multiplies the ship's maximum health. The extra health is added right away.",
+		"description": "Increases the ship's maximum health. The extra health is added right away.",
 		"levels": [
 			{"summary": "Health x1.5", "stats": {"player": {"max_shield": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Health x1.75", "stats": {"player": {"max_shield": {"op": "mult", "value": 1.75}}}},
@@ -349,8 +560,8 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_shot_speed",
-		"name": "Muzzle Booster",
-		"description": "Multiplies how fast the ship's main shot travels.",
+		"name": "Shot Speed",
+		"description": "Increases how fast the ship's main shot travels.",
 		"levels": [
 			{"summary": "Shot speed x1.5", "stats": {"bullet": {"speed": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Shot speed x1.75", "stats": {"bullet": {"speed": {"op": "mult", "value": 1.75}}}},
@@ -359,8 +570,8 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_shot_range",
-		"name": "Long Barrel",
-		"description": "Multiplies how far the ship's main shot travels before fading.",
+		"name": "Range Finder",
+		"description": "Increases how far the ship's main shot travels before fading.",
 		"levels": [
 			{"summary": "Shot distance x1.5", "stats": {"bullet": {"max_distance": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Shot distance x1.75", "stats": {"bullet": {"max_distance": {"op": "mult", "value": 1.75}}}},
@@ -369,8 +580,8 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_fire_rate",
-		"name": "Rapid Cycler",
-		"description": "Multiplies how often the ship fires its main shot.",
+		"name": "Rapid Fire",
+		"description": "Increases how often the ship fires its main shot.",
 		# Fire rate x1.5 = the time between shots divided by 1.5.
 		"levels": [
 			{"summary": "Fire rate x1.5", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 1.0 / 1.5}}}},
@@ -380,8 +591,8 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_jump_damage",
-		"name": "Heavy Landing",
-		"description": "Multiplies the damage of the shockwave when you land a jump.",
+		"name": "Power Landing",
+		"description": "Increases the damage of the shockwave when you land a jump.",
 		"levels": [
 			{"summary": "Jump damage x1.5", "stats": {"player": {"jump_damage": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Jump damage x1.75", "stats": {"player": {"jump_damage": {"op": "mult", "value": 1.75}}}},
@@ -391,7 +602,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "gray_jump_radius",
 		"name": "Wide Impact",
-		"description": "Multiplies how far the shockwave reaches when you land a jump.",
+		"description": "Increases how far the shockwave reaches when you land a jump.",
 		"levels": [
 			{"summary": "Shockwave size x1.5", "stats": {"player": {"jump_shockwave_radius": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Shockwave size x1.75", "stats": {"player": {"jump_shockwave_radius": {"op": "mult", "value": 1.75}}}},
@@ -400,8 +611,8 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_bubble_charge_damage",
-		"name": "Charged Shell",
-		"description": "Multiplies the damage a charged (blue) bubble deals to enemies it passes through.",
+		"name": "Energized Bubble",
+		"description": "Increases the damage a charged (blue) bubble deals to enemies it bounces off of.",
 		"levels": [
 			{"summary": "Charged bubble damage x1.5", "stats": {"bubble": {"charged_damage": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Charged bubble damage x1.75", "stats": {"bubble": {"charged_damage": {"op": "mult", "value": 1.75}}}},
@@ -410,8 +621,8 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_bubble_jump_pop",
-		"name": "Pop Blast",
-		"description": "Multiplies the explosion damage when you jump on a bubble and pop it.",
+		"name": "Power Pop",
+		"description": "Increases the explosion damage when you jump on a bubble and pop it.",
 		"levels": [
 			{"summary": "Jump-pop damage x1.5", "stats": {"bubble": {"jump_pop_damage_mult": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Jump-pop damage x1.75", "stats": {"bubble": {"jump_pop_damage_mult": {"op": "mult", "value": 1.75}}}},
@@ -420,7 +631,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_jump_cooldown",
-		"name": "Quick Recovery",
+		"name": "Hop Recovery",
 		"description": "Shortens the wait before you can jump again.",
 		"levels": [
 			{"summary": "Jump cooldown 90%", "stats": {"player": {"dash_cooldown": {"op": "mult", "value": 0.9}}}},
@@ -441,7 +652,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_homing",
-		"name": "Seeker Rounds",
+		"name": "Homing Rounds",
 		"description": "The main shot curves toward the nearest enemy ahead of it.",
 		# Level 2 / 3 turn 30% / 60% harder than level 1 (HOMING_BASE_STRENGTH).
 		"levels": [
@@ -462,7 +673,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_bubble_charges",
-		"name": "Capacitor",
+		"name": "Bubble Charger",
 		"description": "Bubbles can hold more charges when you shoot them (normally 3).",
 		"levels": [
 			{"summary": "Bubble charges +1 (4)", "stats": {"bubble": {"shot_charge_max": {"op": "add", "value": 1}}}},
@@ -486,7 +697,7 @@ static var fusion_powerup_override_id: String = ""
 const GRAY_ACCENT_COLOR := Color(0.65, 0.67, 0.72)
 
 
-static func get_random_gray_powerup() -> Dictionary:
+static func get_random_gray_powerup(exclude_ids: Array = []) -> Dictionary:
 	"""Pick one random power-up from GRAY_POWERUPS that ISN'T already at its
 	max level for the run - the standard, always-available fallback offered
 	at the end of a level whenever the player earned fewer than
@@ -495,6 +706,8 @@ static func get_random_gray_powerup() -> Dictionary:
 	gray power-up is maxed (or GRAY_POWERUPS is empty)."""
 	var pool: Array = []
 	for powerup: Dictionary in GRAY_POWERUPS:
+		if powerup.get("id", "") in exclude_ids:
+			continue   # already on another card
 		if Stats.get_run_powerup_level(powerup.get("id", "")) < get_max_level(powerup):
 			pool.append(powerup)
 	if pool.is_empty():
@@ -529,6 +742,10 @@ static func get_available_powerups_for_enemy_type(enemy_type: String) -> Array:
 		if powerup.get("requires_invulnerability_source", false) and not _player_owns_any(INVULNERABILITY_SOURCE_POWERUP_IDS):
 			continue
 		if powerup.get("requires_residue_source", false) and not _player_owns_any(RESIDUE_SOURCE_POWERUP_IDS):
+			continue
+		if powerup.get("requires_sticky_source", false) and not _player_owns_any(STICKY_SOURCE_POWERUP_IDS):
+			continue
+		if powerup.get("requires_comb_source", false) and not _player_owns_any(COMB_SOURCE_POWERUP_IDS):
 			continue
 		# A leveled power-up already at its top level has nothing left to give.
 		if is_maxed(powerup.get("id", "")):
@@ -567,7 +784,7 @@ static func get_powerup_pages() -> Array:
 	var pages: Array = [{"title": "GRAY", "color": GRAY_ACCENT_COLOR, "powerups": GRAY_POWERUPS}]
 	for enemy_type in POWERUPS_BY_ENEMY_TYPE:
 		pages.append({
-			"title": String(enemy_type).to_upper(),
+			"title": ENEMY_TYPE_TITLES.get(enemy_type, String(enemy_type).to_upper()),
 			"color": ENEMY_TYPE_ACCENT_COLORS.get(enemy_type, DEFAULT_ACCENT_COLOR),
 			"powerups": POWERUPS_BY_ENEMY_TYPE[enemy_type],
 		})
@@ -724,7 +941,44 @@ static func get_level_stats(powerup_id: String, level: int) -> Dictionary:
 	var powerup := get_powerup_by_id(powerup_id)
 	if powerup.is_empty():
 		return {}
-	return get_level_entry(powerup, level).get("stats", {})
+	var stats: Dictionary = get_level_entry(powerup, level).get("stats", {})
+	if powerup_id == FABRICATION_ID:
+		stats = _fabrication_stats(stats)
+	return stats
+
+
+# Exceptional Fabrication (orange): +fabrication_pct max health for every
+# power-up owned at the moment it was first picked up.
+const FABRICATION_ID := "hive_fabrication"
+
+static func _fabrication_stats(level_stats: Dictionary) -> Dictionary:
+	"""Exceptional Fabrication's stats for one level, plus its max-health
+	multiplier: 1 + (power-ups owned when it was picked up) x the level's %.
+	The count is taken once (Stats.fabrication_powerup_count) and kept, so
+	later power-ups don't change it. A multiplier, so current health stays
+	the same % full (player.gd _sync_max_health())."""
+	if Stats.fabrication_powerup_count < 0:
+		Stats.fabrication_powerup_count = count_owned_powerups([FABRICATION_ID])
+	var pct: float = float(level_stats.get("honey", {}).get("fabrication_pct", {}).get("value", 0.0))
+	var stats := level_stats.duplicate(true)
+	stats["player"] = {"max_shield": {"op": "mult", "value": 1.0 + pct * Stats.fabrication_powerup_count}}
+	return stats
+
+
+static func count_owned_powerups(exclude_ids: Array = []) -> int:
+	"""How many different power-ups the player has right now (any level,
+	run or this level; plain ones count once however many copies)."""
+	var n := 0
+	for powerup: Dictionary in get_every_powerup():
+		var pid: String = powerup.get("id", "")
+		if pid in exclude_ids:
+			continue
+		if is_leveled(powerup):
+			if Stats.get_powerup_level(pid) > 0:
+				n += 1
+		elif Stats.count_powerup_copies(pid) > 0:
+			n += 1
+	return n
 
 
 static func get_level_summary(powerup: Dictionary, level: int) -> String:
@@ -793,6 +1047,29 @@ static func grant_for_run(powerup_id: String) -> void:
 		Stats.add_leveled_powerup(powerup_id, true)
 	else:
 		Stats.choose_run_powerup(powerup_id, powerup.get("stats", {}))
+
+
+static func keep_for_run_from_level(powerup_id: String) -> void:
+	"""The END-OF-LEVEL choice: keep this power-up for the rest of the run
+	at every level the player picked up this level (two pickups -> LV2), on
+	top of any run level they already had. Plain ones stack another copy.
+	(The shop and the Test menu use grant_for_run(), which is always +1.)"""
+	var powerup := get_powerup_by_id(powerup_id)
+	if powerup.is_empty():
+		push_warning("keep_for_run_from_level: unknown power-up id '%s'" % powerup_id)
+		return
+	if is_leveled(powerup):
+		Stats.keep_level_powerup_for_run(powerup_id)
+	else:
+		Stats.choose_run_powerup(powerup_id, powerup.get("stats", {}))
+
+
+static func level_after_keeping(powerup: Dictionary) -> int:
+	"""The level the end-of-level choice card would leave this power-up at
+	(see keep_for_run_from_level()), for the card's "LV x/3" badge."""
+	var pid: String = powerup.get("id", "")
+	var gained := maxi(int(Stats.leveled_level_levels.get(pid, 0)), 1)
+	return mini(Stats.get_run_powerup_level(pid) + gained, get_max_level(powerup))
 
 
 static func with_level_info(powerup: Dictionary, level: int) -> Dictionary:

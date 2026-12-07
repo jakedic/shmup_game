@@ -64,6 +64,7 @@ var _mound_next_flicker: Array = []
 
 
 func _ready():
+	is_boss = true   # Sticky slows bosses 20% instead of 40%
 	max_health = 60
 	current_health = max_health
 	score_value = 500  # a real payoff for a boss kill, well above a regular enemy's 5
@@ -129,6 +130,7 @@ func custom_spawn_complete():
 
 
 func custom_process(delta: float):
+	_update_slowable_tweens()   # Sticky (delta itself is already scaled by BaseEnemy)
 	_visual_root.rotation += mound_spin_speed * delta
 	_process_mound_swarm(delta)
 
@@ -180,7 +182,7 @@ func _begin_retreat() -> void:
 	_next_retreat_threshold -= RETREAT_HEALTH_STEP
 	retreat_started.emit()  # levels/squad_wave_level.gd spawns the two add squads on this
 
-	var tw = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	var tw = _slowable(create_tween()).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tw.tween_property(self, "position:y", OFFSCREEN_Y, retreat_duration)
 	await tw.finished
 	visible = false
@@ -198,8 +200,36 @@ func resume_after_adds() -> void:
 	set_deferred("monitorable", true)
 	set_deferred("monitoring", true)
 
-	var tw = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var tw = _slowable(create_tween()).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(self, "position:y", _home_pos.y, retreat_duration)
 	await tw.finished
 	set_invincible(false)
 	_state = State.VULNERABLE
+
+
+# ===== STICKY SLOW (status_effects/sticky_status.gd) =====
+# While any piece of this boss is sticky the whole boss runs slower:
+# per-frame movement/timers (delta is scaled in _process), its tweens (speed
+# scale, kept up to date every frame) and its waits.
+var _slowable_tweens: Array[Tween] = []
+
+
+func _boss_speed_mult() -> float:
+	return BaseEnemy.slowest_move_mult([self])
+
+
+func _slowable(tw: Tween) -> Tween:
+	"""Wrap every tween the boss makes in this so Sticky can slow it."""
+	_slowable_tweens.append(tw)
+	tw.set_speed_scale(_boss_speed_mult())
+	return tw
+
+
+func _update_slowable_tweens() -> void:
+	var s := _boss_speed_mult()
+	for i in range(_slowable_tweens.size() - 1, -1, -1):
+		var tw := _slowable_tweens[i]
+		if not tw.is_valid():
+			_slowable_tweens.remove_at(i)
+		else:
+			tw.set_speed_scale(s)

@@ -102,11 +102,32 @@ static func transform_red(player: Player) -> void:
 	player.get_node("Ship").texture = red_texture
 	player.get_node("Ship").hframes = 3
 
+# Hive (orange) form - from absorbing a beehive enemy.
+const HIVE_HEALTH_MULT := 1.5
+const HONEY_WALL_SHOT_SCENE := "res://bullets/honey_wall_shot.tscn"
+
 static func transform_hive(player: Player) -> void:
-	"""Hive form - placeholder: plays exactly like the normal ship for now.
-	Add its stat changes to the modifier below (same format as
-	transform_yellow / transform_red) and swap its sprite when ready."""
-	_start_placeholder_form(player, "hive", Color(1.0, 0.6, 0.15))
+	"""Hive (orange) form: 1.5x max health (the extra is added right away),
+	and the shot becomes a volley of three small honey walls that each cancel
+	one enemy bullet. Holding shoot for 2 seconds plants the ship to fire in
+	place, faster, aiming with left/right - all of the shooting lives in
+	player/player_hive_shot.gd. Same ship sprite, orange flash when it lands."""
+	if player.transformation_timer:
+		player.transformation_timer.stop()
+		player.transformation_timer.start(player.transformation_duration)
+
+	Stats.add_modifier("transform_hive", {
+		"player": {
+			"max_shield": {"op": "mult", "value": HIVE_HEALTH_MULT},
+		},
+	})
+
+	player.modulate = Color(1.0, 0.6, 0.15)
+	var timer = player.get_tree().create_timer(0.5)
+	timer.timeout.connect(func(): player.modulate = player.player_color)
+
+	# reset_to_default_form() puts the normal bullet back when the form ends.
+	player.bullet_scene = load(HONEY_WALL_SHOT_SCENE)
 
 static func transform_flower(player: Player) -> void:
 	"""Flower form - placeholder: plays exactly like the normal ship for now.
@@ -116,7 +137,7 @@ static func transform_flower(player: Player) -> void:
 
 # How strongly the cigar version of the gray form's shots curve toward the
 # nearest enemy - max turn rate in radians/second (see bullets/bullet.gd
-# update_homing()). Same as the Seeker Rounds power-up at level 1.
+# update_homing()). Same as the Homing Rounds power-up at level 1.
 const GRAY_HOMING_STRENGTH := 1.2
 
 static func transform_gray(player: Player) -> void:

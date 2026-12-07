@@ -26,6 +26,8 @@ const BUBBLE_JUMP_REGAINS := "bubble_jump_regains"     # jump -> pops and you ge
 const BUBBLE_JUMP_SHOCKWAVE := "bubble_jump_shockwave" # jump -> after a short delay the bubble sends out 3 landing-style shockwaves
 # --- Bubble: movement ---
 const BUBBLE_ENEMY_BOUNCE := "bubble_enemy_bounce"     # bounces off enemies as well as the stage walls (normal)
+const BUBBLE_BOTTOM_BOUNCE := "bubble_bottom_bounce"   # bounces off the bottom of the screen too, instead of falling out
+const BUBBLE_BOUNCE_POP := "bubble_bounce_pop"         # pops by itself after 10 bounces (bouncing off the ship adds 5) - see bubble.gd "BOUNCE POP"
 # --- Multiplier / absorbing ---
 const ALWAYS_MAX_MULTIPLIER := "always_max_multiplier" # multiplier never drops below 4x
 const KILL_POINTS_X4 := "kill_points_x4"               # kills charge the multiplier 4x as much
@@ -52,6 +54,8 @@ static var values := {
 	BUBBLE_JUMP_REGAINS: false,
 	BUBBLE_JUMP_SHOCKWAVE: false,
 	BUBBLE_ENEMY_BOUNCE: true,
+	BUBBLE_BOTTOM_BOUNCE: false,
+	BUBBLE_BOUNCE_POP: false,
 	ALWAYS_MAX_MULTIPLIER: false,
 	KILL_POINTS_X4: false,
 	ABSORB_ASTROIDS: false,
@@ -74,6 +78,8 @@ const MENU_ROWS := [
 	{"id": BUBBLE_JUMP_SHOCKWAVE, "name": "Jump: bubble sends 3 shockwaves"},
 	{"header": "BUBBLE - MOVEMENT"},
 	{"id": BUBBLE_ENEMY_BOUNCE, "name": "Bounces off enemies"},
+	{"id": BUBBLE_BOTTOM_BOUNCE, "name": "Bounces off the bottom"},
+	{"id": BUBBLE_BOUNCE_POP, "name": "Pops after 10 bounces"},
 	{"slider": BUBBLE_SPEED, "name": "Speed", "min": 0, "max": 10},
 	{"header": "MULTIPLIER / ABSORB"},
 	{"id": ALWAYS_MAX_MULTIPLIER, "name": "Always 4x multiplier"},

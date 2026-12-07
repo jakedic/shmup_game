@@ -243,6 +243,10 @@ func _quarter_swing_time() -> float:
 	return _sway_time / 4.0
 
 func _advance(slot: int, delta: float) -> void:
+	# A sticky flower swings and falls slower than the rest of the column
+	# and drifts out of formation (status_effects/sticky_status.gd).
+	if slot < members.size() and is_instance_valid(members[slot]):
+		delta *= members[slot].move_speed_mult
 	# Faster through the middle of the swing, slower at the ends - same
 	# pendulum pacing as a solo flower (see FlowerEnemy.swing_pace()).
 	var pace = FlowerEnemy.swing_pace(_phase[slot], _pace_center, _pace_ends)

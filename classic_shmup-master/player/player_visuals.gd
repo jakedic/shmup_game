@@ -119,6 +119,8 @@ static func animate_recoil(player: Player) -> void:
 
 const GRAYSCALE_SHADER := preload("res://enemies/grayscale.gdshader")
 const YELLOW_TINT_SHADER := preload("res://player/yellow_tint.gdshader")
+# Hive (orange) form's tint - same shader as the yellow form.
+const HIVE_TINT_COLOR := Color(1.0, 0.55, 0.12)
 const FORM_EXPIRY_WARNING := 3.0      # seconds left when the flashing starts
 const FORM_FLASH_SLOW := 0.2          # seconds per tint/normal swap at the start...
 const FORM_FLASH_FAST := 0.07         # ...speeding up to this by the very end
@@ -134,6 +136,13 @@ static func _form_material(player: Player, form: String) -> ShaderMaterial:
 			player.yellow_ship_material = ShaderMaterial.new()
 			player.yellow_ship_material.shader = YELLOW_TINT_SHADER
 		return player.yellow_ship_material
+	if form == "hive":
+		# Same shader as the yellow form, tinted orange.
+		if player.hive_ship_material == null:
+			player.hive_ship_material = ShaderMaterial.new()
+			player.hive_ship_material.shader = YELLOW_TINT_SHADER
+			player.hive_ship_material.set_shader_parameter("tint", HIVE_TINT_COLOR)
+		return player.hive_ship_material
 	return null
 
 static func update_form_tint(player: Player) -> void:
@@ -142,7 +151,8 @@ static func update_form_tint(player: Player) -> void:
 		return
 	# Never clobber some other material put on the ship by something else.
 	if ship.material != null and ship.material != player.gray_ship_material \
-			and ship.material != player.yellow_ship_material:
+			and ship.material != player.yellow_ship_material \
+			and ship.material != player.hive_ship_material:
 		return
 
 	var form_mat := _form_material(player, String(player.current_form))

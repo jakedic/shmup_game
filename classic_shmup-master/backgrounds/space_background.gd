@@ -53,8 +53,13 @@ const BRIGHT_STAR_TEXTURES: Array[Texture2D] = [
 	preload("res://Art assets/background art/Bright_Stars_3.png"),
 ]
 
-## Scroll speeds, in play-area px per second. Keep them different from each
-## other - that's what makes the layers feel like they're at different depths.
+## Speeds up or slows down ALL the star layers at once, keeping their speeds
+## relative to each other (2.0 = everything twice as fast, 0.5 = half speed).
+@export var overall_speed: float = 1.0
+
+## Scroll speeds, in play-area px per second (before overall_speed). Keep
+## them different from each other - that's what makes the layers feel like
+## they're at different depths.
 @export var dark_star_speed: float = 3.0
 @export var scattered_star_speed: float = 4.0
 @export var central_star_speed: float = 5.0
@@ -81,7 +86,7 @@ func _add_layer(layer_name: String, textures: Array[Texture2D], speed: float) ->
 	var layer := StarScroller.new()
 	layer.name = layer_name
 	layer.textures = textures
-	layer.speed = speed
+	layer.speed = speed * overall_speed
 	layer.gap_keep = star_gap_keep
 	add_child(layer)
 

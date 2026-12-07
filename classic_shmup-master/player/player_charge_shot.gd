@@ -49,7 +49,7 @@ static func effective_charge_duration(player: Player) -> float:
 	"""How long the charge takes right now. Scales with fire rate (not shot
 	speed): at the default shot cooldown (Stats default "player"/
 	"shoot_cooldown") it's exactly player.charge_shot_duration; a faster fire
-	rate (Rapid Cycler etc.) charges proportionally faster - x2 fire rate =
+	rate (Rapid Fire etc.) charges proportionally faster - x2 fire rate =
 	half the charge time."""
 	var reference: float = float(Stats.default_stats["player"]["shoot_cooldown"])
 	var current: float = maxf(float(Stats.get_stat("player", "shoot_cooldown")), 0.05)

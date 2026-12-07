@@ -142,6 +142,7 @@ func _process(delta: float) -> void:
 		queue_free()  # killed - nothing left for this node to do
 		return
 
+	delta *= _enemy.move_speed_mult   # Sticky slows the bee's path (status_effects/sticky_status.gd)
 	_solo_time += delta
 
 	if _looping:

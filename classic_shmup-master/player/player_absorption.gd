@@ -1,6 +1,8 @@
 extends RefCounted
 class_name PlayerAbsorption
 
+const PlayerHiveShot := preload("res://player/player_hive_shot.gd")
+
 ## Handles the absorb projectile, reverting out of an absorbed form, the
 ## bubble shot (fired instead of absorbing while already transformed), and
 ## dispatching to the right transform_*() function once an absorb lands.
@@ -94,6 +96,8 @@ static func reset_to_default_form(player: Player) -> void:
 	# (e.g. the auto-revert timer fired), cancel it cleanly rather than
 	# leaving is_charging_shot true and the flash color stuck on.
 	PlayerChargeShot.cancel_charge(player)
+	# Same for the hive form's planted fire-in-place (unplants, faces forward).
+	PlayerHiveShot.cancel(player)
 
 	# Undo whichever transformation modifier is currently active. This
 	# restores exactly whatever the player's stats were before transforming

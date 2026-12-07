@@ -285,7 +285,7 @@ func _spawn_members() -> void:
 		e.can_dive = false           # this squad's choreography replaces the random zig-zag/loop dive
 		e.can_shoot = false          # squad fires on cue (after its departure loop), not on ShootTimer
 		var angle: float = theta + _direction_rotation_offset
-		e.position = _anchor + Vector2(cos(angle), sin(angle)) * circle_radius
+		e.squad_move_to(_anchor + Vector2(cos(angle), sin(angle)) * circle_radius)
 		e.rotation = _direction_rotation_offset  # face along the line of travel from the very first frame, not straight down
 		if "last_position" in e:
 			e.last_position = e.position  # avoid a bogus facing spike on the first movement frame
@@ -394,7 +394,7 @@ func _process_formation(delta: float) -> void:
 		# instead, producing a small simultaneous position pop for the whole
 		# squad right as every member enters its loop.
 		var angle: float = _circle_offset[i] + _rotation_progress + _direction_rotation_offset
-		e.position = _anchor + Vector2(cos(angle), sin(angle)) * circle_radius
+		e.squad_move_to(_anchor + Vector2(cos(angle), sin(angle)) * circle_radius)
 		_update_member_facing(i, delta)
 
 		if _departed[i] and _group_loop_triggered:
@@ -515,7 +515,7 @@ func _process_solo_fall(i: int, e, delta: float) -> void:
 	_fall_perp_drift[i] += diagonal_vx * delta
 	_wave_time[i] += delta
 	var wobble: float = sin(_wave_time[i] * wave_frequency) * wave_amplitude
-	e.position = _fall_origin[i] + _direction * _fall_traveled[i] + _perp * (_fall_perp_drift[i] + wobble)
+	e.squad_move_to(_fall_origin[i] + _direction * _fall_traveled[i] + _perp * (_fall_perp_drift[i] + wobble))
 
 	if _squad_time < _loop_ended_at[i] + loop_recovery_time:
 		# The facing-recovery tween (see _start_facing_recovery()) owns
@@ -540,6 +540,7 @@ func _start_member_loop(i: int, e) -> void:
 	_looping[i] = true
 	_loop_time[i] = 0.0
 	_loop_start_pos[i] = e.position
+	e.squad_rebase()   # loop starts from where the bee really is (sticky lag included)
 	if loop_invincible and e.has_method("set_invincible"):
 		e.set_invincible(true)
 
@@ -563,7 +564,7 @@ func _advance_member_loop(i: int, e, delta: float) -> void:
 	# technique as enemies/yellow_solo.gd's _advance_loop().
 	var angle: float = clamped_t * TAU
 	var base_offset := Vector2(cos(angle) - 1.0, sin(angle)) * loop_radius
-	e.position = _loop_start_pos[i] + base_offset.rotated(_direction_rotation_offset)
+	e.squad_move_to(_loop_start_pos[i] + base_offset.rotated(_direction_rotation_offset))
 	_update_member_facing(i, delta)
 
 	if t >= 1.0:
@@ -572,6 +573,7 @@ func _advance_member_loop(i: int, e, delta: float) -> void:
 		_loop_ended_at[i] = _squad_time
 		_wave_time[i] = 0.0           # fresh wobble phase for the post-loop travel, starting at zero offset
 		_fall_origin[i] = e.position  # centered on wherever the loop actually ended, no jump
+		e.squad_rebase()
 		_fall_traveled[i] = 0.0
 		_fall_perp_drift[i] = 0.0
 		_start_facing_recovery(e)

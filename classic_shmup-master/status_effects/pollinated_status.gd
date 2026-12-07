@@ -20,11 +20,11 @@
 ##       On a failed roll nothing happens and the enemy stays pollinated.
 ##     - Either effect (travel or bonus damage) removes the hit enemy's
 ##       pollination.
-##     - Pollen Split power-up (Stats "pollen"/"extra_bounce_shots"): when
+##     - Spore Scatter power-up (Stats "pollen"/"extra_bounce_shots"): when
 ##       the bullet travels on, up to that many EXTRA shots also fly out to
 ##       other enemies in range (pollinated ones first, then nearest).
 ##   The search radius is bounce_radius() - 50% of the bubble pop radius,
-##   times Stats "pollen"/"bounce_radius_mult" (Wide Bloom power-up).
+##   times Stats "pollen"/"bounce_radius_mult" (Pollen Reach power-up).
 ##   Because the bullet arrives at the next enemy as a normal hit, a bullet
 ##   that reaches another pollinated enemy keeps chaining until it hits one
 ##   that isn't pollinated (or the roll fails / nothing's in range). Each hop
@@ -71,7 +71,7 @@ static func resolve_bullet_hit(enemy: Node2D, hit_position: Vector2, damage_deal
 	"""Called by a player bullet right after it damaged an enemy that WAS
 	pollinated going into the hit. Applies the rules above and returns the
 	enemies to send shots at: [] = no bounce; otherwise the first one is
-	where the bullet itself goes, and any others (Pollen Split) get extra
+	where the bullet itself goes, and any others (Spore Scatter) get extra
 	shots spawned by the bullet."""
 	var tree := enemy.get_tree() if is_instance_valid(enemy) and enemy.is_inside_tree() else null
 	if tree == null:

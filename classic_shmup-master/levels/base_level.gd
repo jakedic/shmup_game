@@ -1078,7 +1078,17 @@ func _offer_run_powerup_choice() -> void:
 	so the player always has at least one guaranteed extra choice on top of
 	whatever they earned. Either way, only the one power-up the player picks
 	gets added to Stats.run_modifiers and carried into future levels."""
-	var earned_ids: Array = _unique_collected_powerup_ids()
+	# Power-ups the player already owned for the run keep this level's
+	# level-ups automatically (Stats.carry_owned_level_ups()) - they don't
+	# need a card. Anything already at max level has nothing left to give.
+	var carried: Array = Stats.carry_owned_level_ups()
+	var earned_ids: Array = []
+	for powerup_id in _unique_collected_powerup_ids():
+		if powerup_id in carried:
+			continue
+		if Stats.get_run_powerup_level(powerup_id) >= PlayerPowerUps.get_max_level_for_id(powerup_id):
+			continue
+		earned_ids.append(powerup_id)
 	earned_ids.shuffle()
 
 	var offered_powerups: Array = []
@@ -1089,17 +1099,16 @@ func _offer_run_powerup_choice() -> void:
 	else:
 		for powerup_id in earned_ids:
 			offered_powerups.append(PlayerPowerUps.get_powerup_by_id(powerup_id))
-		var gray_powerup: Dictionary = PlayerPowerUps.get_random_gray_powerup()
+		var gray_powerup: Dictionary = PlayerPowerUps.get_random_gray_powerup(earned_ids)
 		if not gray_powerup.is_empty():
 			offered_powerups.append(gray_powerup)
 
-	# Tag each card with the level picking it gives you (run level + 1) so
-	# the cards can show e.g. "LV 2/3" (see PlayerPowerUps.with_level_info()).
+	# Tag each card with the level picking it gives you - every level picked
+	# up this level counts (collected twice -> "LV 2/3"), see
+	# PlayerPowerUps.level_after_keeping() / with_level_info().
 	var labeled: Array = []
 	for powerup: Dictionary in offered_powerups:
-		var pid: String = powerup.get("id", "")
-		var next_level: int = mini(Stats.get_run_powerup_level(pid) + 1, PlayerPowerUps.get_max_level(powerup))
-		labeled.append(PlayerPowerUps.with_level_info(powerup, next_level))
+		labeled.append(PlayerPowerUps.with_level_info(powerup, PlayerPowerUps.level_after_keeping(powerup)))
 	offered_powerups = labeled
 
 	if offered_powerups.is_empty():
@@ -1127,7 +1136,8 @@ func _unique_collected_powerup_ids() -> Array:
 	return unique_ids
 
 func _on_run_powerup_chosen(powerup: Dictionary) -> void:
-	PlayerPowerUps.grant_for_run(powerup.get("id", ""))
+	# Keeps every level picked up this level, not just +1.
+	PlayerPowerUps.keep_for_run_from_level(powerup.get("id", ""))
 	is_powerup_choice_active = false
 	# Unpause the tree BEFORE switching scenes (see _on_quit_pressed() for
 	# why - loading the overworld while still paused would leave it unable

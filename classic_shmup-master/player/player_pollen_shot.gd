@@ -1,7 +1,7 @@
 extends RefCounted
 class_name PlayerPollenShot
 
-## "Pollen Shot" yellow power-up (see player/player_powerups.gd -
+## "Secondary Shot: Pollen" yellow power-up (see player/player_powerups.gd -
 ## yellow_pollen_shot): once granted, holding "shoot" fires a pair of weak,
 ## slow, wiggling pollen-ball bullets from the left and right of the ship,
 ## alongside whatever the normal bullet is doing. Completely independent of

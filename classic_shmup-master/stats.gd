@@ -41,7 +41,7 @@ signal currency_changed(new_amount: int)
 # the start of a level/run). The side-panel power-up list listens to this.
 signal powerup_levels_changed
 
-const CATEGORIES = ["player", "bullet", "bubble", "pollen", "pollen_puff"]
+const CATEGORIES = ["player", "bullet", "bubble", "pollen", "pollen_puff", "honey"]
 
 # ===== TIER 1: DEFAULT =====
 # Never mutate this dictionary at runtime. If you want to tweak a base value,
@@ -111,7 +111,7 @@ var default_stats: Dictionary = {
 		# Pollen Haven (player/player_pollen_haven.gd): invulnerable while
 		# standing in pollen residue, plus haven_linger seconds after leaving.
 		"has_pollen_haven": false,
-		# Bullseye (yellow, player/player_aimer.gd): show the aimer on the
+		# Hawkeyed (yellow, player/player_aimer.gd): show the aimer on the
 		# enemy the main shot would hit.
 		"has_aimer": false,
 		"haven_linger": 0.0,
@@ -121,7 +121,7 @@ var default_stats: Dictionary = {
 		"has_pollen_shot": false,
 		# Damage the dash-jump landing shockwave deals to each enemy it
 		# touches (player/landing_shockwave.gd), and how far it reaches in
-		# play-area px. Raised by the gray Heavy Landing / Wide Impact
+		# play-area px. Raised by the gray Power Landing / Wide Impact
 		# power-ups.
 		"jump_damage": 3.0,
 		"jump_shockwave_radius": 30.0,
@@ -131,6 +131,9 @@ var default_stats: Dictionary = {
 		# Multiplier on the score each kill is worth (on top of the score
 		# multiplier). Raised by the gray Bounty Hunter power-up.
 		"kill_score_mult": 1.0,
+		# Split Shot (orange, hive_split_shot): the main shot also fires two
+		# copies 45 degrees left and right (PlayerShooting.shoot_single()).
+		"split_shot": false,
 	},
 	"bullet": {
 		"speed": 250.0,
@@ -167,6 +170,11 @@ var default_stats: Dictionary = {
 		"pollen_cone_chance": 0.0,
 		"pollen_cone_range": 60.0,
 		"pollen_cone_angle_degrees": 70.0,
+		# Bullet Shield (orange, hive_bullet_shield): how many enemy bullets
+		# each main shot cancels before it's used up (bullets/bullet.gd
+		# handle_enemy_bullet_collision()). 0 = shots pass through enemy
+		# bullets as normal.
+		"enemy_bullet_blocks": 0,
 	},
 	"bubble": {
 		"speed": 70.0,   # was 100 (-30%)
@@ -185,15 +193,15 @@ var default_stats: Dictionary = {
 		"launch_behind": false,
 		# Damage a charged bubble (blue outline - landing-shockwave or shot
 		# charged) deals to each enemy it passes through. Was the constant
-		# SHOCKWAVE_CHARGE_DAMAGE in bubble.gd; raised by gray Charged Shell.
+		# SHOCKWAVE_CHARGE_DAMAGE in bubble.gd; raised by gray Energized Bubble.
 		"charged_damage": 1.0,
 		# Multiplier on the explosion when you jump on a bubble and pop it
 		# (bubble.gd JUMP_POP_DAMAGE_MULT x bubble damage = 5 normally).
-		# Raised by gray Pop Blast.
+		# Raised by gray Power Pop.
 		"jump_pop_damage_mult": 1.0,
 		# Most shot charges a bubble can hold (each bullet that hits it adds
 		# one - see bubble.gd on_shockwave_hit()). Raised by the gray
-		# Capacitor power-up. Was the constant SHOT_CHARGE_MAX.
+		# Bubble Charger power-up. Was the constant SHOT_CHARGE_MAX.
 		"shot_charge_max": 3,
 	},
 	# Weak, slow, wiggling secondary-fire bullets fired in pairs from the
@@ -218,8 +226,8 @@ var default_stats: Dictionary = {
 		# 0 = power-up not owned; otherwise a multiplier on how long the
 		# residue lasts (1 / 1.25 / 1.5 at levels 1 / 2 / 3).
 		#   trail_duration_mult    - Pollen Trail (player/player_pollen_trail.gd)
-		#   jump_pop_residue_mult  - Pollen Pop (bubble.gd create_pop_damage())
-		#   bubble_trail_duration_mult - Pollen Wake (bubble.gd - trail behind a
+		#   jump_pop_residue_mult  - Spore Burst (bubble.gd create_pop_damage())
+		#   bubble_trail_duration_mult - Pollinated Orb (bubble.gd - trail behind a
 		#                            fully charged bubble until its charges run out)
 		"trail_duration_mult": 0.0,
 		"jump_pop_residue_mult": 0.0,
@@ -227,10 +235,10 @@ var default_stats: Dictionary = {
 		# Pollination bounce (status_effects/pollinated_status.gd):
 		#   bounce_radius_mult - multiplier on the bounce search radius
 		#                        (normally 50% of the bubble pop radius).
-		#                        Raised by the Wide Bloom power-up.
+		#                        Raised by the Pollen Reach power-up.
 		#   extra_bounce_shots - how many ADDITIONAL shots fly out to other
 		#                        enemies in range when a bounce happens.
-		#                        Raised by the Pollen Split power-up.
+		#                        Raised by the Spore Scatter power-up.
 		"bounce_radius_mult": 1.0,
 		"extra_bounce_shots": 0,
 	},
@@ -253,6 +261,53 @@ var default_stats: Dictionary = {
 		# the wiggling secondary-fire pollen balls, this always lands.
 		"status_effect_chance": 1.0,
 	},
+	# Orange (hive) power-ups - see "ORANGE POWER-UPS" in
+	# player/player_powerups.gd and player/player_honey_powers.gd. Anything
+	# that's 0 here = that power-up isn't owned.
+	"honey": {
+		# Secondary Shot: Honey (player/player_honey_shot.gd) - two honey
+		# globs 45 degrees left/right while shoot is held. shot_sticky_mult
+		# = how long the sticky they inflict lasts vs. normal (1 / 1.5 / 1.75).
+		"shot_sticky_mult": 0.0,
+		"shot_cooldown": 0.5,      # seconds between pairs
+		"shot_speed": 150.0,
+		"shot_range": 150.0,       # px
+		"shot_damage": 0.25,       # per glob, averaged (1 glob in 4 does 1)
+		# Sticky Burst - chance a kill sprays 8 sticky honey globs.
+		"burst_chance": 0.0,
+		# Gooey Landing / Gooey Liftoff - 3 honey walls when a jump lands /
+		# starts; the value is the sticky duration multiplier.
+		"landing_sticky_mult": 0.0,
+		"liftoff_sticky_mult": 0.0,
+		# Adhesive Bubble - a bubble touching an enemy makes it sticky; the
+		# value is the sticky duration multiplier.
+		"bubble_sticky_mult": 0.0,
+		# Extra Sticky - multiplies how much sticky slows enemies (normally
+		# 40%, bosses 20%): x1.25 / x1.5 / x1.75.
+		"sticky_slow_mult": 1.0,
+		# Attracting Flys - flies on sticky enemies do 0.15 x this damage
+		# every 0.5s. 0 = no flies.
+		"fly_damage_mult": 0.0,
+		# Honey Stockpile - max health gained each time 5 sticky kills fill
+		# the honeycomb.
+		"stockpile_health": 0.0,
+		# Honeycombs (player/player_honeycombs.gd). Each source's value is how
+		# long its honeycombs last vs. the normal 20s (0 = not owned):
+		#   burst_comb_mult - Structural Burst (jumping on a bubble)
+		#   waxy_comb_mult  - Waxy Reconstruction (after taking damage)
+		#   power_comb_mult - Power Comb (combining two bubbles into a power)
+		"burst_comb_mult": 0.0,
+		"waxy_comb_mult": 0.0,
+		"power_comb_mult": 0.0,
+		# Architectural Integrity - every honeycomb lasts this much longer,
+		# and you can hold comb_extra_capacity more than the normal 3.
+		"comb_duration_mult": 1.0,
+		"comb_extra_capacity": 0,
+		# Exceptional Fabrication - max health +this per power-up owned when
+		# it was picked up (0.01 = +1% each). Applied as a max-health
+		# multiplier - see PlayerPowerUps.get_level_stats().
+		"fabrication_pct": 0.0,
+	},
 }
 
 # ===== TIER 2: PROGRESSION =====
@@ -264,6 +319,7 @@ var progression_overrides: Dictionary = {
 	"bubble": {},
 	"pollen": {},
 	"pollen_puff": {},
+	"honey": {},
 }
 
 # ===== TIER 3: RUN MODIFIERS (persist across every level for the rest of the run, stackable, named) =====
@@ -351,6 +407,43 @@ func add_leveled_powerup(powerup_id: String, for_run: bool) -> void:
 		powerup_collected.emit(powerup_id)
 
 
+func keep_level_powerup_for_run(powerup_id: String) -> void:
+	"""End-of-level choice (PlayerPowerUps.keep_for_run_from_level()): keep
+	this power-up for the run at the level the player actually built up -
+	every level picked up THIS level counts, not just one. E.g. collected
+	twice this level -> kept at level 2. A card the player didn't collect
+	this level (the bonus gray card) still gives one level."""
+	var max_level := PlayerPowerUps.get_max_level_for_id(powerup_id)
+	var gained := maxi(int(leveled_level_levels.get(powerup_id, 0)), 1)
+	leveled_run_levels[powerup_id] = mini(int(leveled_run_levels.get(powerup_id, 0)) + gained, max_level)
+	leveled_level_levels.erase(powerup_id)   # now part of the run level - don't count it twice
+	chosen_run_powerups.append(powerup_id)
+	recompute_all()
+	powerup_levels_changed.emit()
+
+
+func carry_owned_level_ups() -> Array:
+	"""End of a level in a run (BaseLevel._offer_run_powerup_choice()): any
+	power-up the player ALREADY kept for the run that they also picked up
+	this level keeps those level-ups automatically - no need to choose it.
+	E.g. start the level with Thruster Boost LV1, collect it again -> it's
+	kept at LV2 for the rest of the run. Returns the ids carried over (the
+	end-of-level choice leaves them out of its cards)."""
+	var carried: Array = []
+	for powerup_id in leveled_level_levels.keys():
+		var run_level := int(leveled_run_levels.get(powerup_id, 0))
+		var gained := int(leveled_level_levels[powerup_id])
+		if run_level >= 1 and gained > 0:
+			var max_level := PlayerPowerUps.get_max_level_for_id(powerup_id)
+			leveled_run_levels[powerup_id] = mini(run_level + gained, max_level)
+			leveled_level_levels.erase(powerup_id)
+			carried.append(powerup_id)
+	if not carried.is_empty():
+		recompute_all()
+		powerup_levels_changed.emit()
+	return carried
+
+
 func set_leveled_powerup_level(powerup_id: String, level: int) -> void:
 	"""TEST TOOL (the pause menu's Test: Power-ups picker): put a leveled
 	power-up at exactly `level` (1..max) right now, up or down, instead of
@@ -415,7 +508,7 @@ func _apply_leveled_powerups(category: String, result: Dictionary) -> void:
 		var level_stats: Dictionary = PlayerPowerUps.get_level_stats(id, get_powerup_level(id))
 		var mods: Dictionary = level_stats.get(category, {})
 		for key in mods:
-			result[key] = _apply_op(result.get(key), mods[key])
+			_apply_mod(result, key, mods[key])
 
 
 # ===== TIER 4: LEVEL MODIFIERS (persist for the current level, stackable, named) =====
@@ -436,6 +529,19 @@ var active_modifiers: Dictionary = {}
 # ===== TIER 6: CURRENT (resolved cache) =====
 var current_stats: Dictionary = {}
 
+# category -> { stat_key -> product of every "mult" op applied to it in the
+# last recompute (a "set" op resets it to 1). Lets code tell a multiplied
+# change from a flat one - e.g. the player keeps the same health % when max
+# health is multiplied (Reinforced Hull, hive form) but gets flat +max
+# health added straight on (see player.gd _sync_player_stats()).
+var current_mult_factors: Dictionary = {}
+
+# Exceptional Fabrication (orange): how many OTHER power-ups the player had
+# the moment they got it (-1 = not owned). Counted once, then kept - see
+# PlayerPowerUps.get_level_stats() / count_owned_powerups().
+var fabrication_powerup_count: int = -1
+var _recompute_factors: Dictionary = {}
+
 
 func _ready():
 	recompute_all()
@@ -450,6 +556,9 @@ func recompute_all():
 
 func recompute(category: String):
 	var result: Dictionary = default_stats[category].duplicate()
+	_recompute_factors = {}
+	if fabrication_powerup_count >= 0 and get_powerup_level("hive_fabrication") <= 0:
+		fabrication_powerup_count = -1
 
 	for key in progression_overrides[category]:
 		result[key] = progression_overrides[category][key]
@@ -460,7 +569,7 @@ func recompute(category: String):
 	for mod_name in run_modifiers:
 		var run_mods: Dictionary = run_modifiers[mod_name].get(category, {})
 		for key in run_mods:
-			result[key] = _apply_op(result.get(key), run_mods[key])
+			_apply_mod(result, key, run_mods[key])
 
 	# Leveled power-ups (one entry per id at its current level) next.
 	_apply_leveled_powerups(category, result)
@@ -472,17 +581,30 @@ func recompute(category: String):
 	for mod_name in level_modifiers:
 		var level_mods: Dictionary = level_modifiers[mod_name].get(category, {})
 		for key in level_mods:
-			result[key] = _apply_op(result.get(key), level_mods[key])
+			_apply_mod(result, key, level_mods[key])
 
 	# Modifiers apply in insertion order, so if you ever stack two at once
 	# (e.g. transform + a temporary powerup) the order they were added matters.
 	for mod_name in active_modifiers:
 		var mods: Dictionary = active_modifiers[mod_name].get(category, {})
 		for key in mods:
-			result[key] = _apply_op(result.get(key), mods[key])
+			_apply_mod(result, key, mods[key])
 
 	current_stats[category] = result
+	current_mult_factors[category] = _recompute_factors
 	stats_changed.emit(category)
+
+
+func _apply_mod(result: Dictionary, key: String, op: Dictionary) -> void:
+	"""Apply one modifier op to result[key], tracking the total multiplier."""
+	result[key] = _apply_op(result.get(key), op)
+	match op.get("op", "set"):
+		"mult":
+			_recompute_factors[key] = float(_recompute_factors.get(key, 1.0)) * float(op.value)
+		"add":
+			pass
+		_:
+			_recompute_factors[key] = 1.0
 
 
 func _apply_op(base_value, op: Dictionary):
@@ -502,6 +624,10 @@ func get_stat(category: String, key: String):
 
 func get_category(category: String) -> Dictionary:
 	return current_stats.get(category, {})
+
+func get_mult_factor(category: String, key: String) -> float:
+	"""Product of every multiplier currently applied to this stat (1.0 = none)."""
+	return float(current_mult_factors.get(category, {}).get(key, 1.0))
 
 
 # ---------- Progression (permanent, persists across levels) ----------
@@ -654,4 +780,8 @@ func load_progression(path: String = "user://progression.save"):
 	file.close()
 	if typeof(data) == TYPE_DICTIONARY:
 		progression_overrides = data
+		# Saves from before a category existed (e.g. "honey") lack it.
+		for category in CATEGORIES:
+			if not progression_overrides.has(category):
+				progression_overrides[category] = {}
 		recompute_all()

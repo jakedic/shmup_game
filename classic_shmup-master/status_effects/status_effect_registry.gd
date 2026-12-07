@@ -19,6 +19,9 @@ extends RefCounted
 # ===== Known status-condition names =====
 # Use these constants instead of typing the raw string elsewhere.
 const POLLINATED := "pollinated"
+const STICKY := "sticky"   # hive form's honey walls - see sticky_status.gd
+
+const StickyStatus := preload("res://status_effects/sticky_status.gd")
 
 static var _handlers: Dictionary = {}  # status_name -> StatusEffectHandler
 static var _initialized: bool = false
@@ -33,6 +36,8 @@ static func _ensure_initialized() -> void:
 	_initialized = true
 	if not _handlers.has(POLLINATED):
 		register_handler(POLLINATED, PollinatedStatus.new())
+	if not _handlers.has(STICKY):
+		register_handler(STICKY, StickyStatus.new())
 
 
 static func register_handler(status_name: String, handler: StatusEffectHandler) -> void:

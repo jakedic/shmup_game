@@ -35,6 +35,7 @@ var _dying := false
 
 
 func custom_ready():
+	is_boss = true   # Sticky slows bosses 20% instead of 40%
 	can_shoot = false
 	can_dive = false
 	follow_anchor_enabled = false

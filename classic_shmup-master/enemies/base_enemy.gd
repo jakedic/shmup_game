@@ -197,9 +197,60 @@ func custom_spawn_complete():
 	"""Override this for custom behavior after spawning"""
 	pass
 
+## How fast this enemy moves, 1.0 = normal. Set by status effects (Sticky
+## sets it to 0.6 - status_effects/sticky_status.gd). Everything that moves
+## an enemy scales its frame time by this: this script's own _process()
+## below, and the solo/squad controllers that move enemies from outside.
+var move_speed_mult: float = 1.0
+
+
+## True for boss pieces (BossPart, the bee miniboss). Sticky slows bosses
+## less than normal enemies - see status_effects/sticky_status.gd.
+var is_boss: bool = false
+
+# ----- Moving inside a squad / formation -----
+# Squads (hive_squad.gd, yellow_squad.gd, bomb_ring_formation.gd) work out
+# where each member should be every frame and call squad_move_to() instead of
+# setting position directly. A member that's slowed (Sticky) only covers
+# move_speed_mult of each frame's step, so it falls behind its slot and the
+# formation breaks up - the rest of the squad carries on at full speed.
+# The lag it built up stays once the slow wears off.
+var _squad_lag: Vector2 = Vector2.ZERO
+var _squad_prev_target: Vector2 = Vector2.ZERO
+var _squad_has_target: bool = false
+
+
+func squad_move_to(target: Vector2) -> void:
+	if _squad_has_target and move_speed_mult != 1.0:
+		_squad_lag += (target - _squad_prev_target) * (move_speed_mult - 1.0)
+	_squad_prev_target = target
+	_squad_has_target = true
+	position = target + _squad_lag
+
+
+## Call after a squad re-anchors a member's path on its CURRENT position
+## (e.g. a bee starting its own loop from wherever it is) - the lag is
+## already part of that position, so it mustn't be added a second time.
+func squad_rebase() -> void:
+	_squad_lag = Vector2.ZERO
+	_squad_has_target = false
+
+
+## For a boss that moves its pieces as one unit: the slowest
+## move_speed_mult among its living pieces, so the whole boss slows while
+## any piece is sticky.
+static func slowest_move_mult(enemies: Array) -> float:
+	var m := 1.0
+	for e in enemies:
+		if is_instance_valid(e) and "move_speed_mult" in e and e.get("is_alive"):
+			m = minf(m, e.move_speed_mult)
+	return m
+
+
 func _process(delta):
 	if not is_alive:
 		return
+	delta *= move_speed_mult   # Sticky etc. - slows everything this enemy does
 
 	if squad_controlled:
 		# An external controller owns `position` this frame - don't let the
@@ -382,6 +433,11 @@ func die(context: Dictionary = {}):
 		var handler: StatusEffectHandler = StatusEffects.get_handler(status_name)
 		if handler:
 			handler.on_owner_died(self, context)
+	
+	# Orange power-ups that react to kills (Sticky Burst, Honey Stockpile).
+	# Loaded at runtime rather than preloaded to keep base_enemy.gd free of
+	# load-order loops with the player scripts.
+	load("res://player/player_honey_powers.gd").on_enemy_died(self)
 	
 	# Explode for visual effect
 	explode()

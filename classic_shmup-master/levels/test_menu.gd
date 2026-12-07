@@ -35,11 +35,17 @@ const TestOptions := preload("res://test_options.gd")   # Test menu switches (se
 
 const MAP_WIDTH := 240.0
 
-const ROW_HEIGHT := 12.0
-const LEVEL_ROW_Y := 40.0
-const OPTIONS_START_Y := 60.0
-const BUTTON_GAP := 4.0          # space above LAUNCH
-const BUTTON_SPACING := 24.0     # LAUNCH -> BACK
+const SCREEN_HEIGHT := 320.0
+
+const ROW_HEIGHT := 15.0
+const HEADER_GAP := 7.0          # extra space above each group header
+const LEVEL_ROW_Y := 44.0
+# The option list scrolls inside this band (screen y); the cursor row is
+# always kept in view. LAUNCH / BACK stay pinned below it.
+const LIST_TOP := 60.0
+const LIST_BOTTOM := 252.0
+const LAUNCH_Y := 262.0
+const BUTTON_SPACING := 28.0     # LAUNCH -> BACK
 
 # Power-up checkboxes are switched off for now (test options instead). Set
 # true to show them again, under the test options.
@@ -77,26 +83,77 @@ func _build_rows() -> void:
 	see _input()/_draw()."""
 	rows.clear()
 	rows.append({"type": RowType.LEVEL, "y": LEVEL_ROW_Y})
-	var y := OPTIONS_START_Y
+	# y below is a position in the scrolling list (0 = its top); see _row_y().
+	var y := ROW_HEIGHT - 3.0
+	var first := true
 	for entry in TestOptions.MENU_ROWS:
 		if entry.has("header"):
-			rows.append({"type": RowType.HEADER, "label": entry["header"], "y": y})
+			if not first:
+				y += HEADER_GAP
+			rows.append({"type": RowType.HEADER, "label": entry["header"], "y": y, "scrolls": true})
 		elif entry.has("slider"):
 			rows.append({"type": RowType.SLIDER, "id": entry["slider"], "label": entry["name"],
-				"min": entry.get("min", 0), "max": entry.get("max", 10), "y": y})
+				"min": entry.get("min", 0), "max": entry.get("max", 10), "y": y, "scrolls": true})
 		else:
-			rows.append({"type": RowType.OPTION, "id": entry["id"], "label": entry["name"], "y": y})
+			rows.append({"type": RowType.OPTION, "id": entry["id"], "label": entry["name"], "y": y, "scrolls": true})
 		y += ROW_HEIGHT
+		first = false
 	if SHOW_POWERUPS:
-		rows.append({"type": RowType.HEADER, "label": "POWER-UPS", "y": y})
+		y += HEADER_GAP
+		rows.append({"type": RowType.HEADER, "label": "POWER-UPS", "y": y, "scrolls": true})
 		y += ROW_HEIGHT
 		for i in range(powerups.size()):
-			rows.append({"type": RowType.POWERUP, "index": i, "label": powerups[i].get("name", "?"), "y": y})
+			rows.append({"type": RowType.POWERUP, "index": i, "label": powerups[i].get("name", "?"), "y": y, "scrolls": true})
 			y += ROW_HEIGHT
-	y += BUTTON_GAP
-	rows.append({"type": RowType.LAUNCH, "y": y})
-	rows.append({"type": RowType.BACK, "y": y + BUTTON_SPACING})
+	_list_height = y
+	rows.append({"type": RowType.LAUNCH, "y": LAUNCH_Y})
+	rows.append({"type": RowType.BACK, "y": LAUNCH_Y + BUTTON_SPACING})
 	cursor_row = 0
+	_scroll = 0.0
+
+
+var _scroll := 0.0         # how far the option list is scrolled down
+var _list_height := 0.0    # total height of the option list
+
+
+func _row_y(row: Dictionary) -> float:
+	"""Screen y (text baseline) a row is drawn at."""
+	if row.get("scrolls", false):
+		return LIST_TOP + row["y"] - _scroll
+	return row["y"]
+
+
+func _row_visible(row: Dictionary) -> bool:
+	if not row.get("scrolls", false):
+		return true
+	var y := _row_y(row)
+	return y - ROW_HEIGHT + 3.0 >= LIST_TOP - 0.5 and y + 4.0 <= LIST_BOTTOM + 0.5
+
+
+func _scroll_to_cursor() -> void:
+	"""Scroll the option list just enough to show the highlighted row (and
+	its group header, if it's the first row under one)."""
+	var row: Dictionary = rows[cursor_row]
+	if not row.get("scrolls", false):
+		if row["type"] == RowType.LEVEL:
+			_scroll = 0.0
+		elif row["type"] == RowType.LAUNCH:
+			_scroll = _max_scroll()
+		return
+	var top: float = row["y"] - ROW_HEIGHT + 3.0
+	if cursor_row > 0 and rows[cursor_row - 1]["type"] == RowType.HEADER:
+		top = rows[cursor_row - 1]["y"] - ROW_HEIGHT + 3.0
+	var bottom: float = row["y"] + 4.0
+	var view_h := LIST_BOTTOM - LIST_TOP
+	if top < _scroll:
+		_scroll = top
+	elif bottom > _scroll + view_h:
+		_scroll = bottom - view_h
+	_scroll = clampf(_scroll, 0.0, _max_scroll())
+
+
+func _max_scroll() -> float:
+	return maxf(_list_height + 4.0 - (LIST_BOTTOM - LIST_TOP), 0.0)
 
 
 func _step_cursor(step: int) -> void:
@@ -104,6 +161,7 @@ func _step_cursor(step: int) -> void:
 	for _i in rows.size():
 		cursor_row = (cursor_row + step + rows.size()) % rows.size()
 		if rows[cursor_row]["type"] != RowType.HEADER:
+			_scroll_to_cursor()
 			return
 
 
@@ -250,24 +308,39 @@ func _draw() -> void:
 	_draw_level_row(font)
 	for i in range(rows.size()):
 		var row: Dictionary = rows[i]
+		if not _row_visible(row):
+			continue
 		var is_selected := cursor_row == i
+		var y := _row_y(row)
 		match row["type"]:
 			RowType.HEADER:
-				draw_string(font, Vector2(12, row["y"]), row["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color(0.6, 0.65, 0.75))
+				draw_string(font, Vector2(12, y), row["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.6, 0.65, 0.75))
 			RowType.OPTION:
-				_draw_checkbox_row(font, row["y"], row["label"], TestOptions.is_on(row["id"]), is_selected)
+				_draw_checkbox_row(font, y, row["label"], TestOptions.is_on(row["id"]), is_selected)
 			RowType.SLIDER:
-				_draw_slider_row(font, row, is_selected)
+				_draw_slider_row(font, row, y, is_selected)
 			RowType.POWERUP:
-				_draw_checkbox_row(font, row["y"], row["label"], powerup_checked[row["index"]], is_selected)
+				_draw_checkbox_row(font, y, row["label"], powerup_checked[row["index"]], is_selected)
 			RowType.LAUNCH:
 				_draw_action_button(font, row["y"], "LAUNCH", is_selected, Color(0.4, 0.85, 0.55))
 			RowType.BACK:
 				_draw_action_button(font, row["y"], "BACK TO TITLE", is_selected, Color(0.7, 0.72, 0.8))
+	_draw_scroll_hints()
+
+
+func _draw_scroll_hints() -> void:
+	"""Small arrows at the top / bottom of the option list when there's
+	more above / below."""
+	var c := Color(0.6, 0.65, 0.75, 0.9)
+	var x := MAP_WIDTH - 16.0
+	if _scroll > 0.5:
+		draw_colored_polygon(PackedVector2Array([Vector2(x, LIST_TOP - 6), Vector2(x - 4, LIST_TOP - 1), Vector2(x + 4, LIST_TOP - 1)]), c)
+	if _scroll < _max_scroll() - 0.5:
+		draw_colored_polygon(PackedVector2Array([Vector2(x, LIST_BOTTOM + 5), Vector2(x - 4, LIST_BOTTOM), Vector2(x + 4, LIST_BOTTOM)]), c)
 
 
 func _draw_level_row(font: Font) -> void:
-	draw_string(font, Vector2(12, 30), "LEVEL", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.6, 0.65, 0.75))
+	draw_string(font, Vector2(12, 32), "LEVEL", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.6, 0.65, 0.75))
 
 	var is_selected := cursor_row == 0
 	var label: String
@@ -286,12 +359,11 @@ func _draw_level_row(font: Font) -> void:
 	draw_string(font, Vector2(20, LEVEL_ROW_Y), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, color)
 
 
-func _draw_slider_row(font: Font, row: Dictionary, is_selected: bool) -> void:
+func _draw_slider_row(font: Font, row: Dictionary, y: float, is_selected: bool) -> void:
 	"""Label, a track with one notch per step and a knob, and the number.
 	Left/Right changes it while the row is highlighted."""
-	var y: float = row["y"]
 	if is_selected:
-		draw_rect(Rect2(10, y - 9, MAP_WIDTH - 20, ROW_HEIGHT), Color(1, 1, 1, 0.08))
+		draw_rect(Rect2(10, y - 10, MAP_WIDTH - 20, ROW_HEIGHT - 2.0), Color(1, 1, 1, 0.08))
 	var value := TestOptions.get_value(row["id"])
 	var lo: int = row["min"]
 	var hi: int = row["max"]
@@ -314,7 +386,7 @@ func _draw_slider_row(font: Font, row: Dictionary, is_selected: bool) -> void:
 
 func _draw_checkbox_row(font: Font, y: float, label: String, checked: bool, is_selected: bool) -> void:
 	if is_selected:
-		draw_rect(Rect2(10, y - 9, MAP_WIDTH - 20, ROW_HEIGHT), Color(1, 1, 1, 0.08))
+		draw_rect(Rect2(10, y - 10, MAP_WIDTH - 20, ROW_HEIGHT - 2.0), Color(1, 1, 1, 0.08))
 
 	var box_color := Color(1.0, 0.85, 0.35) if is_selected else Color(0.5, 0.52, 0.62)
 	draw_rect(Rect2(14, y - 7, 7, 7), box_color, false, 1.0)

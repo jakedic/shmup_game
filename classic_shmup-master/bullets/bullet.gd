@@ -21,6 +21,11 @@ static var bullet_vs_bullet_collision_enabled: bool = false
 # it goes through uses one up. 0 = normal bullet.
 @export var penetration_count: int = 0
 @export var max_distance: float = 1000.0  # Max distance before bullet expires
+# Bullet Shield (orange power-up, Stats "bullet"/"enemy_bullet_blocks", set
+# by PlayerShooting.configure_bullet()): this shot cancels this many enemy
+# bullets it touches, then is used up itself. 0 = passes through them.
+var enemy_bullet_blocks: int = 0
+var _enemy_bullets_blocked: int = 0
 # Long Shot power-up (set by PlayerShooting.configure_bullet() from Stats
 # "bullet"/"distance_damage_bonus"): +this x 100% damage for every
 # LONG_SHOT_DISTANCE_UNIT px travelled. 0 = off.
@@ -376,7 +381,7 @@ func handle_enemy_collision(area: Area2D):
 		if was_pollinated:
 			var targets: Array = PollinatedStatus.resolve_bullet_hit(area, hit_position, damage, enemy_died)
 			if not targets.is_empty():
-				# Pollen Split: one extra shot per extra target, from here.
+				# Spore Scatter: one extra shot per extra target, from here.
 				for i in range(1, targets.size()):
 					_spawn_split_shot(hit_position, targets[i])
 				_start_pollen_bounce(targets[0])
@@ -402,7 +407,7 @@ func handle_enemy_collision(area: Area2D):
 			queue_free()
 
 func _spawn_split_shot(from_pos: Vector2, target: Node2D) -> void:
-	"""Pollen Split power-up: a copy of this bullet (same scene, damage,
+	"""Spore Scatter power-up: a copy of this bullet (same scene, damage,
 	speed, piercing, status effect...) that starts here and flies straight
 	at `target` (see _start_pollen_bounce())."""
 	if scene_file_path == "":
@@ -440,7 +445,17 @@ func handle_enemy_bullet_collision(area: Area2D):
 	against enemies and we keep going.
 
 	Gated by bullet_vs_bullet_collision_enabled - while it's false, bullets
-	just pass through each other and none of the below runs."""
+	just pass through each other and none of the below runs (except Bullet
+	Shield, which works either way)."""
+	if enemy_bullet_blocks > 0:
+		if is_queued_for_deletion() or area.is_queued_for_deletion():
+			return
+		area.queue_free()
+		_enemy_bullets_blocked += 1
+		if _enemy_bullets_blocked >= enemy_bullet_blocks:
+			queue_free()
+		return
+
 	if not bullet_vs_bullet_collision_enabled:
 		return
 

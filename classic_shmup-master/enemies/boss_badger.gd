@@ -231,7 +231,7 @@ func start(hover_pos: Vector2 = Vector2(-1, -1)) -> void:
 	_set_hittable(false)
 	scale = Vector2.ONE * entry_start_scale
 	modulate = Color(0.15, 0.15, 0.25, 0.0)
-	var tw := create_tween().set_parallel(true)
+	var tw := _slowable(create_tween()).set_parallel(true)
 	tw.tween_property(self, "scale", Vector2.ONE, entry_time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(self, "modulate", Color.WHITE, entry_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await tw.finished
@@ -280,6 +280,8 @@ func _set_hittable(on: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	delta *= _boss_speed_mult()   # Sticky - see STICKY SLOW below
+	_update_slowable_tweens()
 	_t += delta
 	# The head can be removed WITHOUT dying - e.g. when the player dies, the
 	# level deletes everything in the "enemies" group (base_level.gd's
@@ -857,3 +859,31 @@ func _process_cigar(delta: float) -> void:
 	cigar.launch(from, dir)
 	if level.has_method("_on_enemy_died"):
 		cigar.died.connect(level._on_enemy_died)
+
+
+# ===== STICKY SLOW (status_effects/sticky_status.gd) =====
+# While any piece of this boss is sticky the whole boss runs slower:
+# per-frame movement/timers (delta is scaled in _process), its tweens (speed
+# scale, kept up to date every frame) and its waits.
+var _slowable_tweens: Array[Tween] = []
+
+
+func _boss_speed_mult() -> float:
+	return BaseEnemy.slowest_move_mult([head, left_arm, right_arm])
+
+
+func _slowable(tw: Tween) -> Tween:
+	"""Wrap every tween the boss makes in this so Sticky can slow it."""
+	_slowable_tweens.append(tw)
+	tw.set_speed_scale(_boss_speed_mult())
+	return tw
+
+
+func _update_slowable_tweens() -> void:
+	var s := _boss_speed_mult()
+	for i in range(_slowable_tweens.size() - 1, -1, -1):
+		var tw := _slowable_tweens[i]
+		if not tw.is_valid():
+			_slowable_tweens.remove_at(i)
+		else:
+			tw.set_speed_scale(s)

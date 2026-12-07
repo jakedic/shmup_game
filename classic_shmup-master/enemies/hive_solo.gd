@@ -175,6 +175,7 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 
+	delta *= _enemy.move_speed_mult   # Sticky slows the hive's path (status_effects/sticky_status.gd)
 	_phase_time += delta
 
 	match _phase:

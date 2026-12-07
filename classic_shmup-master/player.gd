@@ -4,7 +4,9 @@ class_name Player
 const POLLEN_TRAIL := preload("res://player/player_pollen_trail.gd")   # Pollen Trail power-up
 const STINGER := preload("res://player/player_stinger.gd")   # Stinger power-up
 const POLLEN_HAVEN := preload("res://player/player_pollen_haven.gd")   # Pollen Haven power-up
-const AIMER := preload("res://player/player_aimer.gd")   # Bullseye power-up
+const AIMER := preload("res://player/player_aimer.gd")   # Hawkeyed power-up
+const HONEY_SHOT := preload("res://player/player_honey_shot.gd")   # Secondary Shot: Honey power-up
+const HONEY_POWERS := preload("res://player/player_honey_powers.gd")   # orange power-ups (Power Comb)
 
 # NOTE ON STRUCTURE:
 # This script holds the player's state (signals, exported properties,
@@ -111,13 +113,15 @@ var _hit_blink_tween: Tween = null
 var landing_pause_duration: float = 0.0
 
 # ===== YELLOW POWER-UP: POLLEN SHOT =====
-# Secondary fire granted by the "Pollen Shot" power-up (see
+# Secondary fire granted by the "Secondary Shot: Pollen" power-up (see
 # player/player_powerups.gd + player/player_pollen_shot.gd). Unrelated to
 # the normal bullet: while has_pollen_shot is true, holding "shoot" also
 # fires a pair of weak, wiggling pollen balls from the ship's sides, on
 # their own cooldown (pollen_cooldown_remaining, ticked down in _process).
 var has_pollen_shot: bool = false
 var pollen_cooldown_remaining: float = 0.0
+# Orange "Secondary Shot: Honey" (player/player_honey_shot.gd) - its own cooldown.
+var honey_cooldown_remaining: float = 0.0
 
 # Scene/visual references stay as exports - they aren't numeric stats.
 @export var bullet_scene: PackedScene
@@ -151,6 +155,18 @@ var charge_flash_interval: float
 
 var is_charging_shot: bool = false
 var charge_shot_time: float = 0.0
+
+# Hive (orange) form - hold shoot to plant and fire in place
+# (see player/player_hive_shot.gd).
+var hive_hold_time: float = 0.0
+var hive_planted: bool = false
+var hive_aim: float = 0.0            # radians, 0 = straight up
+var hive_anchor: Vector2 = Vector2.ZERO
+var hive_plant_time: float = 0.0
+var hive_jitter_timer: float = 0.0
+var hive_jitter_offset: Vector2 = Vector2.ZERO
+var hive_jitter_rotation: float = 0.0
+var hive_return_tween: Tween = null
 
 var dash_time = 0.0
 
@@ -204,6 +220,7 @@ var can_absorb: bool = true
 # PlayerVisuals.update_form_tint().
 var gray_ship_material: ShaderMaterial = null
 var yellow_ship_material: ShaderMaterial = null
+var hive_ship_material: ShaderMaterial = null   # orange tint for the hive form
 var intangible_flash_elapsed: float = 0.0
 var _intangible_flash_active: bool = false
 # 0..1 bright-yellow wash on the yellow form's ship while charging the shot
@@ -295,6 +312,36 @@ func _on_stats_changed(category: String):
 	elif category == "bullet":
 		pass # bullets pull their own stats at spawn time, see create_bullet()
 
+# Max health before rounding, and the total multiplier on it, as of the
+# last _sync_max_health() - so the next change can tell how much of it came
+# from a multiplier and how much was flat.
+var _max_shield_exact: float = 0.0
+var _max_shield_factor: float = 1.0
+
+func _sync_max_health(new_max: float, new_factor: float) -> void:
+	"""Keep current health in step when max health changes mid-level:
+	- Multiplied (Reinforced Hull, gaining/losing the hive form): current
+	  health is scaled by the same amount, so it stays the same % full.
+	  10/20 then x1.5 -> 15/30; losing that x1.5 -> back to 10/20.
+	- Flat increase (+1 max health): added straight on. 10/20 +1 -> 11/21.
+	- Flat decrease: current health only drops if it's now over the max.
+	Never takes the player below 1 health from a max change."""
+	var old_max := _max_shield_exact
+	var old_factor := _max_shield_factor
+	_max_shield_exact = new_max
+	_max_shield_factor = new_factor
+	max_shield = maxi(int(round(new_max)), 1)
+	if old_max <= 0.0 or not is_alive:
+		shield_changed.emit(max_shield, shield)   # HUD bar picks up the new max
+		return
+	var ratio: float = new_factor / old_factor if old_factor > 0.0 else 1.0
+	# Whatever the multiplier change doesn't explain is a flat change.
+	var flat_gain: float = maxf(new_max - old_max * ratio, 0.0)
+	var new_health: int = int(round(float(shield) * ratio + flat_gain))
+	if shield > 0:
+		new_health = maxi(new_health, 1)
+	shield = mini(new_health, max_shield)   # setter clamps + updates the HUD
+
 func _sync_player_stats():
 	"""Copy the resolved player stats into local fields used by the
 	per-frame movement/shooting/dash code."""
@@ -302,18 +349,7 @@ func _sync_player_stats():
 	speed = s.speed
 	acceleration = s.acceleration
 	deceleration = s.deceleration
-	# int(): health multipliers (Reinforced Hull x1.5 etc.) can make it
-	# fractional. If max health goes UP mid-level (a health power-up), the
-	# extra is added to current health too, so the bar fills by that much
-	# rather than showing an empty gap. If it goes down, clamp.
-	var old_max_shield := max_shield
-	max_shield = int(round(s.max_shield))
-	if old_max_shield > 0 and max_shield > old_max_shield and is_alive:
-		shield = shield + (max_shield - old_max_shield)
-	elif shield > max_shield:
-		shield = max_shield
-	else:
-		shield_changed.emit(max_shield, shield)   # HUD bar picks up the new max
+	_sync_max_health(float(s.max_shield), Stats.get_mult_factor("player", "max_shield"))
 	shield_regen_rate = s.shield_regen_rate
 	shield_regen_delay = s.shield_regen_delay
 	shoot_cooldown = max(0.05, s.shoot_cooldown)
@@ -362,7 +398,7 @@ func _process(delta):
 	PlayerVisuals.update_form_tint(self)
 	POLLEN_TRAIL.update(self)   # Pollen Trail power-up (no-op without it)
 	POLLEN_HAVEN.update(self)   # Pollen Haven power-up (no-op without it)
-	AIMER.update(self)   # Bullseye power-up aimer (no-op without it)
+	AIMER.update(self)   # Hawkeyed power-up aimer (no-op without it)
 	STINGER.update(self, delta)   # Stinger power-up (no-op without it)
 
 	# Update double-tap timers
@@ -380,7 +416,7 @@ func process_input(delta):
 	if shoot_enabled:
 		handle_shoot_input(delta)
 		handle_pollen_shot_input(delta)
-	if jump_enabled:
+	if jump_enabled and not hive_planted:   # no jumping while planted in hive form
 		handle_dash_input()
 
 func handle_movement(delta):
@@ -451,6 +487,7 @@ func on_shoot():
 
 func handle_pollen_shot_input(delta: float):
 	PlayerPollenShot.handle_input(self, delta)
+	HONEY_SHOT.handle_input(self, delta)   # orange honey secondary shot (no-op without it)
 
 # ===== ABSORPTION SYSTEM =====
 func handle_absorb_input():
@@ -502,7 +539,11 @@ func apply_random_powerup(enemy_type: String) -> Dictionary:
 	# Called by bullets/bubble.gd via has_method()/call() when a power
 	# bubble (formed from two bubbles colliding) is touched, so this needs
 	# to stay a real method on the player's own script - see note above.
-	return PlayerPowerUps.apply_random_powerup(self, enemy_type)
+	var granted := PlayerPowerUps.apply_random_powerup(self, enemy_type)
+	# Power Comb (orange): combining bubbles into a power also gives a honeycomb.
+	if not granted.is_empty():
+		HONEY_POWERS.grant_comb(self, float(Stats.get_stat("honey", "power_comb_mult")))
+	return granted
 
 # Shoot Bubble
 func shoot_bubble():

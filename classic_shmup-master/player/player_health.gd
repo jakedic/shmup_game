@@ -21,6 +21,9 @@ const HIT_BLINK_ALPHA := 0.25        # how see-through the ship gets on the "off
 # every 1-damage enemy bullet.
 const ARMOR_MIN_DAMAGE := 1
 
+const PlayerHoneycombs := preload("res://player/player_honeycombs.gd")
+const PlayerHoneyPowers := preload("res://player/player_honey_powers.gd")
+
 static func take_damage(player: Player, damage_amount: int = 1) -> void:
 	"""Take damage from enemies or hazards"""
 	if not player.is_alive:
@@ -30,6 +33,9 @@ static func take_damage(player: Player, damage_amount: int = 1) -> void:
 		return
 	# Yellow form just finished charging its shot (PlayerChargeShot).
 	if player.is_charge_invincible:
+		return
+	# Orange honeycombs: one breaks instead and the hit does nothing.
+	if PlayerHoneycombs.try_block_hit(player):
 		return
 
 	var armor: int = int(Stats.get_stat("player", "armor"))
@@ -49,6 +55,8 @@ static func take_damage(player: Player, damage_amount: int = 1) -> void:
 	if player.is_alive:
 		start_hit_invincibility(player)
 		GameShell.on_player_hit(hit_invincibility_duration())
+		# Waxy Reconstruction (orange): a honeycomb after every hit taken.
+		PlayerHoneyPowers.grant_comb(player, float(Stats.get_stat("honey", "waxy_comb_mult")))
 
 static func hit_invincibility_duration() -> float:
 	"""Seconds of invulnerability after a hit: HIT_INVINCIBILITY_DURATION by

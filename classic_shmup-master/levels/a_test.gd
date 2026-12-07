@@ -3,17 +3,18 @@
 # Scratch level for small, one-off tests. (The full tutorial practice run that
 # used to live here moved to levels/level_0.gd on 2026-11-06.)
 #
-# CURRENT TEST: two hive enemies (enemies/enemy_hive.tscn, now using the
-# animated beehive sprite in enemies/anim/hive_frames.tres) doing their normal
-# solo march (enemies/hive_solo.gd), side by side - to check performance with
-# the new animation. Clear both and the level ends (back to the Test menu).
+# CURRENT TEST: an endless stream of hive squads (enemies/hive_squad.gd - two
+# hives that merge, shake and fire an 8-way honey wall volley). As soon as one
+# squad is gone (killed or off the bottom), the next comes in from the top
+# center, forever - the level never ends; quit from the pause menu.
 #
 # Tests run here so far:
 #   3b  Bubbles (absorb the 3 green bubbles)          - done 2026-11-06
 #   5a  Using Bubbles: Shoot (cosmic storm)
 #   5b  Using Bubbles: Jump (armored mediums)
 #   Rainbow astroid boss                              - done 2026-11-24
-#   Two animated hives (performance check)            - CURRENT (2026-12-06)
+#   Two animated hives (performance check)            - done 2026-12-06
+#   Endless hive squads                               - CURRENT (2026-12-07)
 #
 # To go back to testing a tutorial wave, point _test_wave() at it again
 # (e.g. `await _wave_5b()`).
@@ -32,11 +33,20 @@ func _ready() -> void:
 	max_waves = waves.size()
 
 
+# Seconds between one hive squad leaving and the next one appearing.
+const NEXT_SQUAD_DELAY := 1.0
+
+
 func _test_wave() -> void:
 	_set_abilities(true, true, true)   # shoot, jump and absorb all on
 	clear_challenge()                  # no mission panel for this test
-	spawn_hive_wave({"enemy": ENEMY_HIVE, "start_side": Side.TOP, "start_percent": 0.3, "end_side": Side.BOTTOM, "end_percent": 0.3})
-	spawn_hive_wave({"enemy": ENEMY_HIVE, "start_side": Side.TOP, "start_percent": 0.7, "end_side": Side.BOTTOM, "end_percent": 0.7})
+	# Never returns, so the wave (and the level) never ends.
+	while is_inside_tree():
+		var squad := spawn_hive_squad(ENEMY_HIVE, _side_point(Side.TOP, LANE_CENTER), _side_point(Side.BOTTOM, LANE_CENTER))
+		await squad.tree_exited
+		if not is_inside_tree():
+			return
+		await wait(NEXT_SQUAD_DELAY)
 
 
 ## Same end result as absorbing a gray bee, minus the beam / hitstop.

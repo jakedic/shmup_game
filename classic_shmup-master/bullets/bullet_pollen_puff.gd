@@ -4,7 +4,7 @@ class_name Bullet_PollenPuff
 ## Larger, slow "pollen puff" fired when the player releases the yellow
 ## form's charge shot BEFORE it's fully charged (see
 ## player/player_charge_shot.gd - _release_charge()/_fire_pollen_puff()).
-## Unlike the wiggling secondary-fire pollen balls from the "Pollen Shot"
+## Unlike the wiggling secondary-fire pollen balls from the "Secondary Shot: Pollen"
 ## power-up (bullets/bullet_pollen.gd), this one gently pulses in place as
 ## it drifts forward instead of wiggling side to side, does 1 damage,
 ## and always inflicts "pollinated" on whatever it touches - a reliable if

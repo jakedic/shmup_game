@@ -32,12 +32,20 @@ func _ready():
 func _build_glob_shape() -> void:
 	if has_node("Glob"):
 		return  # already built (e.g. a scene edit added a real sprite instead)
-	var glob := Polygon2D.new()
+	var glob := make_glob(GLOB_RADIUS)
 	glob.name = "Glob"
-	glob.color = GLOB_COLOR
-	var points := PackedVector2Array()
-	for i in range(GLOB_SEGMENTS):
-		var glob_angle: float = TAU * float(i) / float(GLOB_SEGMENTS)
-		points.append(Vector2(cos(glob_angle), sin(glob_angle)) * GLOB_RADIUS)
-	glob.polygon = points
 	add_child(glob)
+
+
+## One honey glob shape: a filled amber circle centered on (0, 0). Used for
+## this bullet, and WallBullet (enemy_bullets/wall_bullet.gd) builds the
+## hive's honey wall out of a row of these.
+static func make_glob(radius: float, color: Color = GLOB_COLOR, segments: int = GLOB_SEGMENTS) -> Polygon2D:
+	var glob := Polygon2D.new()
+	glob.color = color
+	var points := PackedVector2Array()
+	for i in range(segments):
+		var glob_angle: float = TAU * float(i) / float(segments)
+		points.append(Vector2(cos(glob_angle), sin(glob_angle)) * radius)
+	glob.polygon = points
+	return glob

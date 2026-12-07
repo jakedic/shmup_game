@@ -39,6 +39,12 @@ const SIDE_HOLD_PER_CHAR := 0.04     # ...plus this much per character
 const SIDE_FADE_TIME := 0.3          # side box fade in/out, seconds
 const SIDE_GAP := 0.15               # pause between queued side lines
 const INPUT_GRACE := 0.25            # center box ignores presses this long after a new line appears
+# Once a choice's options appear, ALL presses are ignored this long, so
+# someone mashing SPACE through the dialogue can't pick an option by
+# accident (e.g. the tutorial's "do the tutorial or skip it?"). The options
+# show dimmed and "Press SPACE to select" stays hidden until it's over.
+const CHOICE_LOCK_TIME := 1.5
+const CHOICE_LOCKED_ALPHA := 0.45
 
 # --- Look (all sizes in logical px - the play area is 240x320) ---
 const BOX_COLOR := Color(0.05, 0.05, 0.11, 0.94)
@@ -92,6 +98,7 @@ var _choice_labels: Array[Label] = []
 var _choice_index := 0
 var _last_choice := -1
 var _choices_shown := false   # options faded in (question finished typing)
+var _choice_lock := 0.0       # seconds left before the options can be used (CHOICE_LOCK_TIME)
 
 var _last_portrait = null
 
@@ -286,20 +293,30 @@ func _process_center(delta: float) -> void:
 	var done_typing := _center_text.visible_characters == -1
 	_prompt_t += delta
 	var has_choices := not _choice_labels.is_empty()
-	if not done_typing:
+	if has_choices and done_typing and not _choices_shown:
+		_choices_shown = true
+		_choice_lock = CHOICE_LOCK_TIME
+		_choice_box.modulate.a = CHOICE_LOCKED_ALPHA
+		_refresh_choices()
+	elif _choices_shown and _choice_lock > 0.0:
+		_choice_lock = maxf(_choice_lock - delta, 0.0)
+		if _choice_lock <= 0.0:
+			_choice_box.modulate.a = 1.0
+			_prompt_t = 0.0
+	if not done_typing or (has_choices and _choice_lock > 0.0):
 		_center_prompt.modulate.a = 0.0
 	else:
 		_center_prompt.modulate.a = 1.0 if fmod(_prompt_t, 1.0) < 0.65 else 0.35
-	if has_choices and done_typing and not _choices_shown:
-		_choices_shown = true
-		_choice_box.modulate.a = 1.0
-		_refresh_choices()
 
 
 func _input(event: InputEvent) -> void:
 	if not _talk_active:
 		return
 	if not event.is_pressed() or event.is_echo():
+		return
+	# Options just appeared - ignore every press until the lock runs out.
+	if _choices_shown and _choice_lock > 0.0:
+		get_viewport().set_input_as_handled()
 		return
 	# Moving the cursor between options (only once they're showing).
 	if not _choice_labels.is_empty() and _choices_shown:
@@ -372,6 +389,7 @@ func _build_choices(choices: Array) -> void:
 	# frame the box blew up / jumped and looked like it vanished and came
 	# back. Labels don't wrap, so their size never depends on that width.
 	_choices_shown = false
+	_choice_lock = 0.0
 	_choice_box.visible = not choices.is_empty()
 	_choice_box.modulate.a = 0.0
 	for c in choices:

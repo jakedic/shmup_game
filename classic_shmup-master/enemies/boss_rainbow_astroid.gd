@@ -185,7 +185,7 @@ func start(hover_pos: Vector2 = Vector2(-1, -1)) -> void:
 	_set_hittable(false)
 	for i in orbit_count:
 		_spawn_ring_astroid(i, false)
-	var tw := create_tween()
+	var tw := _slowable(create_tween())
 	tw.tween_property(self, "position", _home, entry_time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await tw.finished
 	if not _fighting():
@@ -251,7 +251,16 @@ func _fighting() -> bool:
 
 
 func _wait(seconds: float) -> void:
-	await get_tree().create_timer(seconds, false).timeout   # pause-aware
+	# Counts down in boss time (pause-aware): while the Core is sticky every
+	# wait - and so every move - takes longer. See STICKY SLOW below.
+	var left := seconds
+	while left > 0.0:
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		if get_tree().paused:
+			continue
+		left -= get_process_delta_time() * _boss_speed_mult()
 
 
 # ============================================================
@@ -270,6 +279,8 @@ func _process(delta: float) -> void:
 			queue_free()
 		return
 
+	delta *= _boss_speed_mult()   # Sticky - see STICKY SLOW below
+	_update_slowable_tweens()
 	_t += delta
 	if _core_spinning:
 		_set_core_rotation(_core_rot + core_spin_speed * delta)
@@ -325,7 +336,7 @@ func _spawn_ring_astroid(i: int, grow_in: bool) -> void:
 		a.died.connect(level._on_enemy_died)
 	if grow_in:
 		a.scale = Vector2.ONE * 0.1
-		a.create_tween().tween_property(a, "scale", Vector2.ONE, respawn_time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_slowable(a.create_tween()).tween_property(a, "scale", Vector2.ONE, respawn_time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if not _hittable:
 		_set_node_hittable(a, false)
 	_ring[i] = a
@@ -477,7 +488,7 @@ func _move_orange() -> void:
 		a.current_health *= orange_health_mult
 		a.explosion_diameter = 40.0
 		var target := Vector2((i + 0.5) * lane_width, orange_line_y)
-		var tw = a.create_tween().set_parallel(true)
+		var tw = _slowable(a.create_tween()).set_parallel(true)
 		tw.tween_property(a, "scale", Vector2.ONE * orange_grow_scale, orange_gather_time * 0.5)
 		tw.tween_property(a, "position", target, orange_gather_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await _wait(orange_gather_time + orange_hold_time)
@@ -496,7 +507,7 @@ func _move_orange() -> void:
 # ============================================================
 
 func _move_yellow() -> void:
-	var tw := create_tween()
+	var tw := _slowable(create_tween())
 	tw.tween_property(self, "_cur_orbit_speed", yellow_spin_speed, yellow_spin_up_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tw.finished
 	if not _fighting():
@@ -545,7 +556,7 @@ func _move_blue() -> void:
 	for pair in _ring_members():
 		_remove_ring_border(pair[1])   # the blue armor outline takes over
 		pair[1].set_armor(blue_armor)
-	var tw := create_tween()
+	var tw := _slowable(create_tween())
 	tw.tween_property(self, "_cur_orbit_radius", blue_radius, blue_tighten_time)
 	await tw.finished
 	if not _fighting():
@@ -564,7 +575,7 @@ func _move_blue() -> void:
 			to.x = from.x + (blue_side_offset if from.x < _screen.x * 0.5 else -blue_side_offset)
 		# Curve that passes right through where the player is halfway along.
 		var ctrl := player_pos * 2.0 - (from + to) * 0.5
-		var swing := create_tween()
+		var swing := _slowable(create_tween())
 		var step := swing.tween_method(_set_swing_position.bind(from, ctrl, to), 0.0, 1.0, blue_swing_time)
 		step.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		await swing.finished
@@ -612,7 +623,7 @@ func _move_white() -> void:
 	# is wider than it is tall, so "long" = a quarter turn from flat -
 	# whichever quarter turn is closest to how it's sitting now.
 	var vertical := _core_rot + wrapf(PI * 0.5 - _core_rot, -PI * 0.5, PI * 0.5)
-	var up := create_tween().set_parallel(true)
+	var up := _slowable(create_tween()).set_parallel(true)
 	up.tween_property(self, "position:y", white_hover_y, white_rise_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	up.tween_method(_set_core_rotation, _core_rot, vertical, white_rise_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await up.finished
@@ -623,11 +634,11 @@ func _move_white() -> void:
 	# and each astroid disappears inside it.
 	_player_trail.clear()
 	_tracking = true
-	var pull := create_tween().set_parallel(true)
+	var pull := _slowable(create_tween()).set_parallel(true)
 	pull.tween_property(self, "_cur_orbit_speed", white_charge_spin, white_absorb_time)
 	pull.tween_property(self, "_cur_orbit_radius", 0.0, white_absorb_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	for pair in _ring_members():
-		pair[1].create_tween().tween_property(pair[1], "scale", Vector2.ONE * 0.3, white_absorb_time)
+		_slowable(pair[1].create_tween()).tween_property(pair[1], "scale", Vector2.ONE * 0.3, white_absorb_time)
 	var elapsed := 0.0
 	var absorbed := false
 	while elapsed < white_charge_time:
@@ -700,7 +711,7 @@ func _process_tracking(delta: float) -> void:
 func _move_storm() -> void:
 	_floating = false
 	_set_hittable(false)
-	var up := create_tween()
+	var up := _slowable(create_tween())
 	up.tween_property(self, "position", Vector2(position.x, -orbit_radius - 60.0), storm_rise_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await up.finished
 	if not _fighting():
@@ -715,7 +726,7 @@ func _move_storm() -> void:
 			return
 		elapsed += storm_interval
 
-	var down := create_tween()
+	var down := _slowable(create_tween())
 	down.tween_property(self, "position", _home, entry_time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	await down.finished
 	if not _fighting():
@@ -786,3 +797,31 @@ func _on_core_died(_value: int) -> void:
 			a.visible = true
 			a.die()
 	_stored.clear()
+
+
+# ===== STICKY SLOW (status_effects/sticky_status.gd) =====
+# While any piece of this boss is sticky the whole boss runs slower:
+# per-frame movement/timers (delta is scaled in _process), its tweens (speed
+# scale, kept up to date every frame) and its waits.
+var _slowable_tweens: Array[Tween] = []
+
+
+func _boss_speed_mult() -> float:
+	return BaseEnemy.slowest_move_mult([core])
+
+
+func _slowable(tw: Tween) -> Tween:
+	"""Wrap every tween the boss makes in this so Sticky can slow it."""
+	_slowable_tweens.append(tw)
+	tw.set_speed_scale(_boss_speed_mult())
+	return tw
+
+
+func _update_slowable_tweens() -> void:
+	var s := _boss_speed_mult()
+	for i in range(_slowable_tweens.size() - 1, -1, -1):
+		var tw := _slowable_tweens[i]
+		if not tw.is_valid():
+			_slowable_tweens.remove_at(i)
+		else:
+			tw.set_speed_scale(s)

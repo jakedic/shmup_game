@@ -251,7 +251,7 @@ func _process(delta: float) -> void:
 				target_rot = HiveSolo.facing_rotation_for(_post_split[i] - _meet)
 			Phase.EXIT:
 				pos = _leg_from[i] + _dir * path_speed * _phase_time
-		e.position = pos
+		e.squad_move_to(pos)   # a sticky hive lags behind its slot (BaseEnemy.squad_move_to)
 		if _phase == Phase.JITTER:
 			e.rotation = target_rot + extra_rot
 		else:

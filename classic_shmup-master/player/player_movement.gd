@@ -15,6 +15,8 @@ class_name PlayerMovement
 ## collision layer trick). Optionally lingers for a bit after the dash ends
 ## too - see post_dash_invincibility_duration / on_dash_end() below.
 
+const PlayerHoneyPowers := preload("res://player/player_honey_powers.gd")   # Gooey Liftoff / Landing
+
 const DASH_TINT_COLOR := Color(0.5, 0.8, 1.0, 0.7)  # blue tint used both for the plain dash and the invincibility flash
 const INVINCIBILITY_FLASH_INTERVAL := 0.08  # seconds per half-blink
 
@@ -77,8 +79,10 @@ static func handle_movement(player: Player, delta: float) -> void:
 		# Reset dash time when not dashing
 		player.dash_time = 0
 
-		if player.is_landing_paused:
+		if player.is_landing_paused or player.hive_planted:
 			# Just landed a jump - stay put until the landing pause ends.
+			# Or planted in hive form (player/player_hive_shot.gd): left/right
+			# turns the ship there instead of moving it.
 			player.current_velocity = Vector2.ZERO
 			input = Vector2.ZERO
 		# Normal movement with acceleration/deceleration
@@ -210,6 +214,9 @@ static func start_dash(player: Player, direction: Vector2) -> void:
 	# Visual feedback for dash
 	on_dash_start(player)
 
+	# Gooey Liftoff (orange): 3 honey walls as the jump starts.
+	PlayerHoneyPowers.fire_jump_walls(player, float(Stats.get_stat("honey", "liftoff_sticky_mult")))
+
 static func on_dash_start(player: Player) -> void:
 	"""Visual and audio effects for dash start"""
 	if player.bullet_invincible_during_dash:
@@ -246,6 +253,8 @@ static func on_dash_end(player: Player) -> void:
 		_spawn_landing_shockwave(player)
 		# Safe Landing power-up: invulnerable for a bit after touching down.
 		PlayerHealth.grant_intangible(player, float(Stats.get_stat("player", "landing_invincibility")))
+		# Gooey Landing (orange): 3 honey walls on touchdown.
+		PlayerHoneyPowers.fire_jump_walls(player, float(Stats.get_stat("honey", "landing_sticky_mult")))
 
 	if player.bullet_invincible_during_dash and player.post_dash_invincibility_duration > LANDING_GRACE_DURATION:
 		# Dash Invincibility power-up: its longer grace period already
@@ -326,7 +335,7 @@ static func _spawn_landing_shockwave(player: Player) -> void:
 	if parent == null:
 		return
 	var wave := LandingShockwave.new()
-	# Damage / size come from Stats (gray Heavy Landing / Wide Impact
+	# Damage / size come from Stats (gray Power Landing / Wide Impact
 	# power-ups). Fractional damage is averaged over jumps - see
 	# PlayerPowerUps.whole_damage().
 	wave.damage = PlayerPowerUps.whole_damage("jump_landing", float(Stats.get_stat("player", "jump_damage")))

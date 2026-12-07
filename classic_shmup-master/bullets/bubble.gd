@@ -1,6 +1,7 @@
 extends Bullet
 class_name Bubble
 const TestOptions := preload("res://test_options.gd")   # Test menu switches (see test_options.gd)
+const HONEY_POWERS := preload("res://player/player_honey_powers.gd")   # orange power-ups (Structural Burst honeycombs)
 
 # Emitted every time this bubble paddle-bounces off the player, with how many
 # times THIS bubble has bounced off them so far (levels/tutorial.gd uses it).
@@ -21,6 +22,27 @@ const JUMP_POP_DAMAGE_MULT := 5
 # Pop explosion radius (damage, bullet-clearing and the blue flash). Jumping
 # on a bubble ("bubble_jump_pop") uses a blast 10% smaller than other pops.
 const POP_EXPLOSION_RADIUS := 80.0
+
+# ---- BOUNCE POP (Test menu: "Pops after 10 bounces", TestOptions.BUBBLE_BOUNCE_POP) ----
+# The bubble pops by itself once it has bounced BOUNCE_POP_LIMIT times
+# (walls, the bottom if that option is on, enemies, getting knocked by a
+# shot or shockwave). Bouncing off the player's ship doesn't use one up -
+# it ADDS BOUNCE_POP_PLAYER_REFRESH more, and every shot that hits it adds
+# BOUNCE_POP_SHOT_REFRESH - but it can never hold more than BOUNCE_POP_LIMIT.
+# With BOUNCE_POP_WARN_AT or fewer
+# left it blinks red, faster the closer it is. The pop is a much smaller
+# blast than a jump pop - the size of the jump's landing shockwave (Stats
+# "player"/"jump_shockwave_radius", so Wide Impact grows it too) - but
+# otherwise works like jumping on it: same damage, and every power-up that
+# changes a jump pop still applies (Power Pop's damage, Spore Burst's pollen,
+# pollination instead of damage). Hits are tagged "bubble_bounce_pop".
+const BOUNCE_POP_LIMIT := 10
+const BOUNCE_POP_PLAYER_REFRESH := 5
+const BOUNCE_POP_SHOT_REFRESH := 1
+const BOUNCE_POP_WARN_AT := 3
+const BOUNCE_POP_DAMAGE_MULT := 5     # same as JUMP_POP_DAMAGE_MULT
+# Tint multiplied onto the bubble art while it blinks (lower G/B = redder).
+const BOUNCE_POP_WARN_COLOR := Color(1.0, 0.25, 0.2, 1.0)
 const JUMP_POP_RADIUS_MULT := 0.9
 
 @onready var screensize: Vector2 = get_viewport_rect().size
@@ -90,7 +112,7 @@ const SHOCKWAVE_CHARGE_TOUCHES := 3
 # Test menu "Shot: powers up" (TestOptions): each bullet that hits the bubble
 # adds ONE charge - damage for one enemy hit / bounce off an enemy - stacking
 # up to SHOT_CHARGE_MAX. Bouncing off the ship doesn't use them up. The outline shows one ring per stored charge.
-const SHOT_CHARGE_MAX := 3   # default only - the real cap is Stats "bubble"/"shot_charge_max" (gray Capacitor power-up)
+const SHOT_CHARGE_MAX := 3   # default only - the real cap is Stats "bubble"/"shot_charge_max" (gray Bubble Charger power-up)
 # Each stored shot charge grows the bubble's radius by this fraction of its
 # normal size (1 charge = 110%, 2 = 120%, 3 = 130%). Scales the whole node,
 # so the sprite, collision shape and outline all grow together.
@@ -107,7 +129,7 @@ const SHOCKWAVE_CHARGE_SPEED_MULT := 1.12
 const SHOCKWAVE_OUTLINE_COLOR := Color(0.3, 0.7, 1.0, 1.0)
 var is_shockwave_charged: bool = false
 var _charge_touches_left: int = 0  # player touches left before the charge ends
-# Pollen Wake power-up: dropping a residue trail (set once the bubble is
+# Pollinated Orb power-up: dropping a residue trail (set once the bubble is
 # fully charged, cleared when its charges run out - see _update_pollen_wake()).
 var _pollen_wake_active: bool = false
 var _pollen_wake_last := Vector2.INF
@@ -180,7 +202,7 @@ class ChargeOutline extends Node2D:
 		var a: float = 0.65 + 0.35 * sin(_t * 10.0)
 		for i in maxi(rings, 1):
 			# Outer rings fade a bit, but never fully - up to 6 charges with
-			# the Capacitor power-up.
+			# the Bubble Charger power-up.
 			draw_arc(Vector2.ZERO, radius + i * RING_GAP, 0.0, TAU, 32, Color(1, 1, 1, a * maxf(1.0 - i * 0.15, 0.3)), 2.0 if i == 0 else 1.5)
 
 class ShockwaveBurst extends Node2D:
@@ -207,6 +229,10 @@ class ShockwaveBurst extends Node2D:
 			_sent += 1
 			if _sent >= Bubble.BUBBLE_SHOCKWAVE_COUNT:
 				queue_free()
+
+var _bounces_left := BOUNCE_POP_LIMIT
+var _pop_warning: Node = null
+
 
 func _ready():
 	# Connect to area entered signal
@@ -273,7 +299,8 @@ func _process(delta: float):
 	Bounces off the left, right, and top edges of the screen forever. The
 	bottom edge is different: falling out the bottom counts as a miss (the
 	bubble never hit the player) and it just disappears, no pop effect -
-	same spirit as a normal bullet leaving the screen. bubble_lifetime is
+	same spirit as a normal bullet leaving the screen. (Unless the Test
+	menu's "Bounces off the bottom" is on - then it bounces there too.) bubble_lifetime is
 	still a safety-net pop in case a bubble somehow keeps bouncing forever
 	without ever resolving either way."""
 	if _is_fusing:
@@ -300,8 +327,8 @@ func _process(delta: float):
 		queue_free()
 
 func _bounce_off_walls() -> void:
-	"""Reflect direction off the left/right/top screen edges. Never called
-	for the bottom edge - see _process(). In a boss arena (levels/
+	"""Reflect direction off the left/right/top screen edges (and the bottom
+	with the Test menu's "Bounces off the bottom" on - see _process()). In a boss arena (levels/
 	boss_arena.gd) the side walls' inner edges count as the edges instead."""
 	var min_x := 0.0
 	var max_x: float = screensize.x
@@ -313,13 +340,20 @@ func _bounce_off_walls() -> void:
 	if position.x <= min_x:
 		position.x = min_x
 		direction.x = abs(direction.x)
+		_register_bounce()
 	elif position.x >= max_x:
 		position.x = max_x
 		direction.x = -abs(direction.x)
+		_register_bounce()
 
 	if position.y <= 0:
 		position.y = 0
 		direction.y = abs(direction.y)
+		_register_bounce()
+	elif TestOptions.is_on(TestOptions.BUBBLE_BOTTOM_BOUNCE) and position.y >= screensize.y:
+		position.y = screensize.y
+		direction.y = -abs(direction.y)
+		_register_bounce()
 
 func _apply_bubble_attraction(delta: float) -> void:
 	"""Once two plain bubbles get close enough (BUBBLE_ATTRACTION_RADIUS),
@@ -397,6 +431,7 @@ func _bounce_off_player(player: Node2D) -> void:
 	ending the charge on the last one - unless the charge was applied a
 	moment ago (the touch and the landing shockwave arrived together), in
 	which case the touch doesn't count."""
+	_refresh_bounces_from_player()
 	# (Shot charges aren't used up by the ship - only by enemies, see
 	# _use_shot_charge().)
 	if is_shockwave_charged and not _shot_charged and time_elapsed - _charged_at > SHOCKWAVE_TOUCH_GRACE:
@@ -457,7 +492,10 @@ func _on_shot(bullet: Area2D) -> void:
 	  bounces           - gets knocked away from the bullet
 	  passes through    - the bullet isn't used up: it does any of the above
 	                      and keeps going to hit whatever is behind
-	With none of the first three on, shots just pass through the bubble."""
+	With none of the first three on, shots just pass through the bubble.
+	With the Test menu's "Pops after 10 bounces" on, every shot also gives
+	it BOUNCE_POP_SHOT_REFRESH more bounces (before any knock-back bounce)."""
+	_add_bounces(BOUNCE_POP_SHOT_REFRESH)
 	var explodes := TestOptions.is_on(TestOptions.BUBBLE_SHOT_EXPLODES)
 	var charges := TestOptions.is_on(TestOptions.BUBBLE_SHOT_CHARGES)
 	var bounces := TestOptions.is_on(TestOptions.BUBBLE_SHOT_BOUNCES)
@@ -498,6 +536,7 @@ func _bounce_away_from(point: Vector2) -> void:
 	if direction.dot(normal) < 0.0:
 		direction = direction.bounce(normal).normalized()
 	global_position += normal * 2.0
+	_register_bounce()   # BOUNCE POP - may pop the bubble
 
 func bounce_off_point(point: Vector2) -> void:
 	"""Bounce off something solid at `point` (e.g. a tutorial TargetBubble -
@@ -581,7 +620,7 @@ func _become_shockwave_charged(source: String = "bubble_charged") -> void:
 		_charged_at = time_elapsed
 		_charge_touches_left = maxi(_charge_touches_left, SHOCKWAVE_CHARGE_TOUCHES)
 		_shot_charged = false
-	# Pollen Wake: start trailing once full (shot charges at the cap, or a
+	# Pollinated Orb: start trailing once full (shot charges at the cap, or a
 	# jump charge, which always fills the bubble). Runs until
 	# _clear_shockwave_charge().
 	if not _shot_charged or _charge_touches_left >= int(Stats.get_stat("bubble", "shot_charge_max")):
@@ -691,10 +730,16 @@ func create_pop_damage(damage_source: String = "bubble_pop"):
 	# the hive's walls, which normal shots can't destroy).
 	_clear_enemy_bullets(explosion_radius)
 
-	# Pollen Pop power-up: jumping on a bubble leaves pollen residue over the
+	# Structural Burst (orange): jumping on a bubble gives a honeycomb.
+	if damage_source == "bubble_jump_pop":
+		var comb_player = get_tree().get_first_node_in_group("player")
+		if comb_player is Node2D:
+			HONEY_POWERS.grant_comb(comb_player, float(Stats.get_stat("honey", "burst_comb_mult")))
+
+	# Spore Burst power-up: jumping on a bubble leaves pollen residue over the
 	# whole blast area (Stats "pollen"/"jump_pop_residue_mult" = how long it
 	# lasts vs. the normal 2.5s; 0 = not owned).
-	if damage_source == "bubble_jump_pop":
+	if _is_jump_style_pop(damage_source):
 		var residue_mult: float = float(Stats.get_stat("pollen", "jump_pop_residue_mult"))
 		if residue_mult > 0.0:
 			var patch: Node2D = POLLEN_RESIDUE_SCRIPT.new()
@@ -715,12 +760,16 @@ func create_pop_damage(damage_source: String = "bubble_pop"):
 		return
 	
 	# Damage all enemies in range
-	var damage_amount = damage * (JUMP_POP_DAMAGE_MULT if damage_source == "bubble_jump_pop" else POP_DAMAGE_MULT)
+	var damage_amount = damage * POP_DAMAGE_MULT
 	if damage_source == "bubble_jump_pop":
-		# Gray Pop Blast power-up (Stats "bubble"/"jump_pop_damage_mult").
+		damage_amount = damage * JUMP_POP_DAMAGE_MULT
+	elif damage_source == "bubble_bounce_pop":
+		damage_amount = damage * BOUNCE_POP_DAMAGE_MULT
+	if _is_jump_style_pop(damage_source):
+		# Gray Power Pop power-up (Stats "bubble"/"jump_pop_damage_mult").
 		# Fractional results are averaged over pops - see
 		# PlayerPowerUps.whole_damage().
-		damage_amount = PlayerPowerUps.whole_damage("bubble_jump_pop",
+		damage_amount = PlayerPowerUps.whole_damage(damage_source,
 			float(damage_amount) * float(Stats.get_stat("bubble", "jump_pop_damage_mult")))
 	for enemy in enemies_in_range:
 		if enemy.has_method("take_damage"):
@@ -847,8 +896,17 @@ func _clear_enemy_bullets(radius: float) -> void:
 		if global_position.distance_to(b.global_position) <= radius:
 			b.queue_free()
 
+func _is_jump_style_pop(damage_source: String) -> bool:
+	"""Pops that get the jump pop's power-ups (Power Pop, Spore Burst): a
+	jump pop, and a BOUNCE POP (which counts as the same kind of pop, just
+	smaller)."""
+	return damage_source == "bubble_jump_pop" or damage_source == "bubble_bounce_pop"
+
 func _pop_radius(damage_source: String) -> float:
-	"""Explosion radius for a pop - 10% smaller when jumped on."""
+	"""Explosion radius for a pop - 10% smaller when jumped on, and only the
+	jump shockwave's size for a BOUNCE POP."""
+	if damage_source == "bubble_bounce_pop":
+		return float(Stats.get_stat("player", "jump_shockwave_radius"))
 	if damage_source == "bubble_jump_pop":
 		return POP_EXPLOSION_RADIUS * JUMP_POP_RADIUS_MULT
 	return POP_EXPLOSION_RADIUS
@@ -941,8 +999,12 @@ func _on_area_entered(area: Area2D):
 	# SHOCKWAVE_CHARGE_DAMAGE off each enemy it passes through. Still no
 	# effect on the bubble itself, and enemy bullets are still ignored.
 	if area.is_in_group("enemies") or area.is_in_group("enemy"):
+		# Adhesive Bubble (orange): touching an enemy makes it sticky.
+		var adhesive: float = float(Stats.get_stat("honey", "bubble_sticky_mult"))
+		if adhesive > 0.0 and area.has_method("apply_status_effect"):
+			area.apply_status_effect(StatusEffects.STICKY, {"duration_mult": adhesive})
 		if is_shockwave_charged and area.has_method("take_damage"):
-			# Charged damage comes from Stats (gray Charged Shell power-up);
+			# Charged damage comes from Stats (gray Energized Bubble power-up);
 			# fractional values are averaged over hits.
 			var charged_damage := PlayerPowerUps.whole_damage("bubble_charged",
 				float(Stats.get_stat("bubble", "charged_damage")))
@@ -1134,11 +1196,12 @@ func _play_pop_animation() -> void:
 	var on_screen := BUBBLE_ART_DIAMETER * (spr.global_scale.x if spr else 0.0571)
 	var tint := modulate
 	if spr:
-		tint *= spr.modulate * spr.self_modulate
+		# Leave out the red bounce-pop blink so the pop isn't randomly red.
+		tint *= spr.modulate * (Color.WHITE if is_instance_valid(_pop_warning) else spr.self_modulate)
 	OneShotAnim.spawn(POP_FRAMES, &"pop", global_position, on_screen / POP_SHEET_BUBBLE_DIAMETER, tint)
 
 func _update_pollen_wake() -> void:
-	"""Pollen Wake (yellow power-up): while _pollen_wake_active, drop a small
+	"""Pollinated Orb (yellow power-up): while _pollen_wake_active, drop a small
 	pollen residue patch every POLLEN_WAKE_SPACING px of travel. Patches
 	last POLLEN_WAKE_BASE_DURATION x Stats "pollen"/"bubble_trail_duration_mult"
 	(0 = not owned; 1 / 1.25 / 1.5 at levels 1 / 2 / 3)."""
@@ -1156,3 +1219,74 @@ func _update_pollen_wake() -> void:
 	patch.show_outline = false
 	GameShell.game_root().add_child(patch)
 	patch.global_position = global_position
+
+
+# ===== BOUNCE POP (see the constants at the top) =====
+
+func _register_bounce() -> void:
+	"""One bounce used up (walls, bottom, enemies, shots, shockwaves). Pops
+	the bubble when none are left. Does nothing unless the Test menu's
+	"Pops after 10 bounces" is on."""
+	if not TestOptions.is_on(TestOptions.BUBBLE_BOUNCE_POP):
+		return
+	if is_power_bubble or _is_fusing or is_queued_for_deletion():
+		return
+	_bounces_left -= 1
+	if _bounces_left <= 0:
+		pop_bubble("bubble_bounce_pop")
+		queue_free()
+		return
+	_update_pop_warning()
+
+
+func _refresh_bounces_from_player() -> void:
+	"""Bouncing off the ship gives the bubble BOUNCE_POP_PLAYER_REFRESH more
+	bounces (up to BOUNCE_POP_LIMIT)."""
+	_add_bounces(BOUNCE_POP_PLAYER_REFRESH)
+
+
+func _add_bounces(amount: int) -> void:
+	"""Give the bubble more bounces before it pops, never above
+	BOUNCE_POP_LIMIT. Does nothing unless "Pops after 10 bounces" is on."""
+	if not TestOptions.is_on(TestOptions.BUBBLE_BOUNCE_POP):
+		return
+	_bounces_left = mini(_bounces_left + amount, BOUNCE_POP_LIMIT)
+	_update_pop_warning()
+
+
+func _update_pop_warning() -> void:
+	"""Blink the bubble red with BOUNCE_POP_WARN_AT or fewer bounces left
+	(faster the fewer are left); stop blinking once it's back above that."""
+	if _bounces_left > BOUNCE_POP_WARN_AT:
+		if is_instance_valid(_pop_warning):
+			_pop_warning.queue_free()
+		_pop_warning = null
+		return
+	if not is_instance_valid(_pop_warning):
+		_pop_warning = PopWarning.new()
+		_pop_warning.name = "PopWarning"
+		_pop_warning.sprite = get_node_or_null("Sprite2D") as CanvasItem
+		add_child(_pop_warning)
+	# 3 left -> slow blink, 1 left -> fast.
+	_pop_warning.interval = 0.08 + 0.06 * float(max(_bounces_left - 1, 0))
+
+
+## Blinks the bubble's own art red by switching its Sprite2D's
+## self_modulate between BOUNCE_POP_WARN_COLOR and white. Uses self_modulate
+## (not the bubble's modulate) so it doesn't fight the bubble's color /
+## white hit flash, and only tints the bubble art, not the charge rings.
+class PopWarning extends Node:
+	var sprite: CanvasItem
+	var interval := 0.2   # seconds red, then the same normal
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		if not is_instance_valid(sprite):
+			return
+		_t += delta
+		var on := fmod(_t, interval * 2.0) < interval
+		sprite.self_modulate = BOUNCE_POP_WARN_COLOR if on else Color.WHITE
+
+	func _exit_tree() -> void:
+		if is_instance_valid(sprite):
+			sprite.self_modulate = Color.WHITE
