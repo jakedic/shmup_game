@@ -64,6 +64,9 @@ var squad_controlled: bool = false
 # any future status condition actually does, that's all in each status's
 # own StatusEffectHandler. See status_effects/status_effect_handler.gd.
 var status_effects: Dictionary = {}
+# Leftover fraction from status damage multipliers (see take_damage()),
+# shared by all enemies so the +25% evens out across a fight.
+static var _susceptibility_carry: float = 0.0
 # The `context` this enemy died with (see take_damage()/die()) - e.g.
 # {"source": "bubble_pop"}. Set just before `died` is emitted, so a
 # listener can tell HOW it was killed (levels/tutorial.gd's bomb challenges).
@@ -349,12 +352,37 @@ func take_damage(damage_amount: int = 1, context: Dictionary = {}) -> bool:
 				_armor_outline.flash()
 			return false
 
+	# Status effects that make the enemy take more (or less) damage, e.g.
+	# pollinated = +25% (status_effects/pollinated_status.gd). Health is whole
+	# numbers, so the fraction carries over between hits (average is exact:
+	# 1 damage x1.25 -> 1,1,1,2...).
+	var susceptibility := 1.0
+	for status_name in status_effects.keys():
+		var handler: StatusEffectHandler = StatusEffects.get_handler(status_name)
+		if handler:
+			susceptibility *= handler.damage_taken_mult()
+	if susceptibility != 1.0 and damage_amount > 0:
+		var scaled: float = damage_amount * susceptibility
+		var whole := floori(scaled)
+		_susceptibility_carry += scaled - whole
+		if _susceptibility_carry >= 0.999:
+			_susceptibility_carry -= 1.0
+			whole += 1
+		damage_amount = whole
+
 	# Multiplier points for the damage actually dealt - overkill past the
 	# enemy's remaining health doesn't count. See base_level.gd's multiplier
 	# section (POINTS_PER_DAMAGE).
 	var dealt: int = clamp(damage_amount, 0, max(current_health, 0))
 	if dealt > 0:
 		GameShell.multiplier_on_damage_dealt(dealt)
+
+	# Let status effects see the hit (seeded stores it for its bloom).
+	if damage_amount > 0:
+		for status_name in status_effects.keys():
+			var h: StatusEffectHandler = StatusEffects.get_handler(status_name)
+			if h:
+				h.on_owner_damaged(self, damage_amount, context)
 
 	current_health -= damage_amount
 	health_changed.emit(current_health, max_health)
@@ -438,6 +466,8 @@ func die(context: Dictionary = {}):
 	# Loaded at runtime rather than preloaded to keep base_enemy.gd free of
 	# load-order loops with the player scripts.
 	load("res://player/player_honey_powers.gd").on_enemy_died(self)
+	# White power-ups that react to kills (Rebirth Budding).
+	load("res://player/player_seed_powers.gd").on_enemy_died(self)
 	
 	# Explode for visual effect
 	explode()

@@ -2,6 +2,7 @@ extends Bullet
 class_name Bubble
 const TestOptions := preload("res://test_options.gd")   # Test menu switches (see test_options.gd)
 const HONEY_POWERS := preload("res://player/player_honey_powers.gd")   # orange power-ups (Structural Burst honeycombs)
+const SEED_POWERS := preload("res://player/player_seed_powers.gd")   # white power-ups (Germination Blast, Seed Carrier, Bubble Bloom)
 
 # Emitted every time this bubble paddle-bounces off the player, with how many
 # times THIS bubble has bounced off them so far (levels/tutorial.gd uses it).
@@ -67,10 +68,14 @@ const POWER_BUBBLE_COLORS := {
 	"yellow": Color(1.0, 0.92, 0.15, 1.0),
 	"red": Color(1.0, 0.25, 0.25, 1.0),
 	"hive": Color(1.0, 0.6, 0.15, 1.0),
-	"flower": Color(1.0, 0.45, 0.8, 1.0),
+	"flower": Color(1.0, 1.0, 1.0, 1.0),   # white, to match the white (flower) form and power-ups
 	"gray": Color(0.7, 0.7, 0.75, 1.0),
 }
 const DEFAULT_POWER_BUBBLE_COLOR := Color(0.75, 0.3, 1.0, 1.0)
+# The white power bubble's glow pulses between these (over-bright, so it
+# stands out from a plain bubble).
+const WHITE_POWER_GLOW_LOW := Color(1.35, 1.35, 1.35, 1.0)
+const WHITE_POWER_GLOW_HIGH := Color(1.9, 1.9, 1.9, 1.0)
 
 var hit_points: int = 3  # Editor-time fallback; player._apply_bubble_stats() sets this from Stats.get_category("bubble") when spawned
 var current_hits: int = 0
@@ -317,6 +322,7 @@ func _process(delta: float):
 	position += direction * speed * delta
 	_bounce_off_walls()
 	_update_pollen_wake()
+	_update_seed_carrier()
 
 	if not _player_collision_armed and global_position.distance_to(spawn_position) >= PLAYER_COLLISION_ARM_DISTANCE:
 		_player_collision_armed = true
@@ -325,6 +331,33 @@ func _process(delta: float):
 	if position.y > screensize.y + 16:
 		# Missed - fell off the bottom without ever touching the player.
 		queue_free()
+
+func _update_seed_carrier() -> void:
+	"""Seed Carrier (white): while charged, the bubble seeds enemies within
+	its own radius x Stats "seed"/"carrier_radius_mult" (1 = only enemies it
+	touches; 1.3 / 1.6 reach past its edge)."""
+	if not is_shockwave_charged:
+		return
+	var mult: float = float(Stats.get_stat("seed", "carrier_radius_mult"))
+	if mult <= 0.0:
+		return
+	var radius := _bubble_radius() * mult
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(enemy) or not enemy.has_method("apply_status_effect"):
+			continue
+		if "is_alive" in enemy and not enemy.is_alive:
+			continue
+		if enemy.has_status_effect(StatusEffects.SEEDED):
+			continue
+		if _blast_reaches(enemy, radius):
+			enemy.apply_status_effect(StatusEffects.SEEDED, {})
+
+func _bubble_radius() -> float:
+	"""The bubble's own radius on screen, from its collision circle."""
+	for c in get_children():
+		if c is CollisionShape2D and c.shape is CircleShape2D:
+			return (c.shape as CircleShape2D).radius * absf(c.global_scale.x)
+	return 8.0
 
 func _bounce_off_walls() -> void:
 	"""Reflect direction off the left/right/top screen edges (and the bottom
@@ -482,6 +515,9 @@ func _bounce_off_player(player: Node2D) -> void:
 	# Bubble Guard power-up: invulnerable for a bit after each paddle-bounce.
 	if player is Player:
 		PlayerHealth.grant_intangible(player, float(Stats.get_stat("player", "bubble_bounce_invincibility")))
+
+	# Bubble Bloom (white): laser flowers where the bubble bounced off you.
+	SEED_POWERS.on_bubble_bounce(global_position)
 
 func _on_shot(bullet: Area2D) -> void:
 	"""A player bullet hit this bubble. What happens is set by the Test
@@ -735,6 +771,18 @@ func create_pop_damage(damage_source: String = "bubble_pop"):
 		var comb_player = get_tree().get_first_node_in_group("player")
 		if comb_player is Node2D:
 			HONEY_POWERS.grant_comb(comb_player, float(Stats.get_stat("honey", "burst_comb_mult")))
+
+	# Germination Blast (white): jumping on a bubble seeds every enemy within
+	# the pop radius x the power-up's multiplier BEFORE the blast lands, so
+	# the blast's own damage already counts toward their bloom.
+	if damage_source == "bubble_jump_pop":
+		var germ: float = float(Stats.get_stat("seed", "germination_radius_mult"))
+		if germ > 0.0:
+			for enemy in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(enemy) and enemy.has_method("apply_status_effect") \
+						and _blast_reaches(enemy, explosion_radius * germ) \
+						and not enemy.has_status_effect(StatusEffects.SEEDED):
+					enemy.apply_status_effect(StatusEffects.SEEDED, {})
 
 	# Spore Burst power-up: jumping on a bubble leaves pollen residue over the
 	# whole blast area (Stats "pollen"/"jump_pop_residue_mult" = how long it
@@ -1155,10 +1203,16 @@ func apply_power_bubble_visuals() -> void:
 	"""Glow a different color than a normal bubble, based on the first
 	absorbed enemy type."""
 	var glow_color: Color = POWER_BUBBLE_COLORS.get(absorbed_enemy_type, DEFAULT_POWER_BUBBLE_COLOR)
+	var pulse_color: Color = glow_color.lightened(0.5)
+	if glow_color.is_equal_approx(Color.WHITE):
+		# White (flower) power bubble: a white tint alone would look just
+		# like a plain bubble, so it pulses brighter than normal instead.
+		glow_color = WHITE_POWER_GLOW_LOW
+		pulse_color = WHITE_POWER_GLOW_HIGH
 	modulate = glow_color
 
 	var glow_tween = create_tween().set_loops()
-	glow_tween.tween_property(self, "modulate", glow_color.lightened(0.5), 0.5)
+	glow_tween.tween_property(self, "modulate", pulse_color, 0.5)
 	glow_tween.tween_property(self, "modulate", glow_color, 0.5)
 
 func apply_powerup_to_player(player: Area2D) -> void:

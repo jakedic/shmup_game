@@ -442,6 +442,14 @@ const CHOICE_FORGE_SIGNATURE := 1
 const SKIP_TUTORIAL_SCENE := "res://levels/level_0.tscn"
 
 
+func change_levels():
+	"""Cleared the tutorial (level_0 reuses this script, which is fine - by
+	then the player has been through it already). Saved, so Continue starts
+	future runs on level_0."""
+	GameProgress.mark_tutorial_seen()
+	super()
+
+
 func _skip_to_level_0() -> void:
 	"""Leave the tutorial for level_0 right away. Stops the level from
 	treating the now-empty wave as cleared, and makes sure the tree isn't
@@ -449,6 +457,8 @@ func _skip_to_level_0() -> void:
 	matters when changing scenes)."""
 	playing = false
 	get_tree().paused = false
+	# Saved, so Continue starts future runs on level_0.
+	GameProgress.mark_tutorial_seen()
 	GameShell.change_scene(SKIP_TUTORIAL_SCENE)
 
 const TutorialCards := preload("res://levels/tutorial_cards.gd")

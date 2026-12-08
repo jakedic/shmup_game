@@ -1041,6 +1041,8 @@ func wave_cleared(wave_number):
 
 # Virtual method - override for custom level progression
 func change_levels():
+	# Meticulous Mending (white): heal a share of max health on clearing a level.
+	load("res://player/player_seed_powers.gd").heal_after_level(player)
 	if GameProgress.is_active():
 		# Launched from the overworld - award shop currency equal to this
 		# level's final score (see stats.gd's currency section / the

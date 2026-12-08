@@ -22,12 +22,18 @@ static func muzzle(player: Node2D, y_offset: float = -8.0) -> Vector2:
 	return ship_center(player) + Vector2(0, y_offset)
 
 const PlayerHiveShot := preload("res://player/player_hive_shot.gd")
+const PlayerFlowerShot := preload("res://player/player_flower_shot.gd")
 
 static func handle_shoot_input(player: Player, delta: float) -> void:
 	"""Check for shoot input and handle shooting"""
 	if player.current_form == 'hive':
 		# Hive form fires honey-wall volleys and can plant to fire in place.
 		PlayerHiveShot.handle_input(player, delta)
+		return
+	if player.current_form == 'flower':
+		# Flower (white) form fires the flower enemy's laser - tap for one,
+		# hold for three.
+		PlayerFlowerShot.handle_input(player, delta)
 		return
 	if player.current_form == 'yellow':
 		# Yellow form replaces normal tap-fire with hold-to-charge/release-to-fire.
@@ -56,6 +62,35 @@ static func shoot(player: Player) -> void:
 
 	# Visual/sound effects
 	on_shoot(player)
+
+	# Sequential Shot (white): extra copies of the shot follow right behind.
+	schedule_follow_ups(player, func(): _fire_follow_up(player, bullet_type))
+
+# Sequential Shot: seconds between the shot and each follow-up behind it.
+const SEQUENTIAL_SHOT_DELAY := 0.05
+
+static func sequential_shot_count() -> int:
+	"""Sequential Shot (white): how many extra shots follow each main shot."""
+	var n = Stats.get_stat("player", "sequential_shots")
+	return maxi(int(n) if n != null else 0, 0)
+
+static func schedule_follow_ups(player: Player, fire: Callable) -> void:
+	"""Sequential Shot (white): call `fire` again SEQUENTIAL_SHOT_DELAY,
+	2x, 3x... seconds from now, once per extra shot - so copies of the shot
+	follow right behind it. Every form's main shot uses this (normal shot,
+	yellow charged shot and pollen puff, hive volley); the flower form's
+	laser repeats instead (player/player_flower_shot.gd). Skipped if the
+	ship is gone or dead by then. Timers pause with the game."""
+	for i in range(1, sequential_shot_count() + 1):
+		player.get_tree().create_timer(SEQUENTIAL_SHOT_DELAY * i, false).timeout.connect(func():
+			if is_instance_valid(player) and player.is_alive:
+				fire.call())
+
+static func _fire_follow_up(player: Player, bullet_type: PackedScene) -> void:
+	if player.can_multi_shoot and player.shot_count > 1:
+		shoot_multiple(player, bullet_type)
+	else:
+		shoot_single(player, bullet_type)
 
 static func get_current_bullet_type(player: Player) -> PackedScene:
 	"""Get the appropriate bullet scene based on absorption state"""

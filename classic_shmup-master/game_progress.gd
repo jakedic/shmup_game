@@ -19,6 +19,8 @@
 # shops instead of levels - see is_shop_node() / levels/shop.gd.
 extends Node
 
+const TestOptions := preload("res://test_options.gd")
+
 const START_ID := 0
 const END_ID := 16
 
@@ -43,9 +45,25 @@ const LEVEL_SCENES := [
 const SHOP_LAYER_INDEX := 3
 const SHOP_SCENE := "res://levels/shop.tscn"
 
-# The very first node of every run always plays the Tutorial instead of
-# whatever LEVEL_SCENES would otherwise assign it (see _build_graph() below).
+# The very first node of every run plays the Tutorial (its opening dialogue
+# lets the player choose to play it or skip to level_0) instead of whatever
+# LEVEL_SCENES would otherwise assign it (see _build_graph() below)...
 const FIRST_LEVEL_SCENE := "res://levels/tutorial.tscn"
+# ...unless the save says the player has already finished the tutorial or
+# chose to skip it - then the first node goes straight to level_0 (see
+# get_level_scene()).
+const FIRST_LEVEL_AFTER_TUTORIAL := "res://levels/level_0.tscn"
+
+# ===== SAVE GAME =====
+# The title screen's New Game / Continue (levels/title_screen.gd). For now the
+# save only remembers whether the player has been through the tutorial
+# (finished it, or picked "Skip Tutorial" in its opening dialogue). New Game
+# wipes it; Continue keeps it. Add more fields to save_game()/load_game() as
+# more progress needs to carry over.
+const SAVE_PATH := "user://save_game.cfg"
+const SAVE_SECTION := "progress"
+
+var tutorial_seen: bool = false
 
 # node id -> array of node ids it can lead to.
 var _children: Dictionary = {}
@@ -75,6 +93,56 @@ var run_active: bool = false
 
 func _ready() -> void:
 	_build_graph()
+	load_game()
+
+
+# ---------- Save game ----------
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+
+func save_game() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value(SAVE_SECTION, "tutorial_seen", tutorial_seen)
+	var err := cfg.save(SAVE_PATH)
+	if err != OK:
+		push_warning("Couldn't save the game to %s (error %d)" % [SAVE_PATH, err])
+
+
+func load_game() -> void:
+	tutorial_seen = false
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) == OK:
+		tutorial_seen = bool(cfg.get_value(SAVE_SECTION, "tutorial_seen", false))
+
+
+func mark_tutorial_seen() -> void:
+	"""The player finished the tutorial or chose to skip it - from now on
+	Continue starts runs on level_0. Saved right away."""
+	if tutorial_seen:
+		return
+	# Playing it from the Test menu is just testing - doesn't count.
+	if TestOptions.launched_from_test_menu:
+		return
+	tutorial_seen = true
+	save_game()
+
+
+func new_game() -> void:
+	"""Title screen New Game: forget all saved progress and start a fresh run
+	(which opens on the tutorial's dialogue, where the player can choose to
+	play it or skip it)."""
+	tutorial_seen = false
+	Stats.clear_progression()
+	start_new_run()
+	save_game()
+
+
+func continue_game() -> void:
+	"""Title screen Continue: start a run with the saved progress kept."""
+	load_game()
+	start_new_run()
 
 
 func _build_graph() -> void:
@@ -137,6 +205,8 @@ func get_next_nodes(node_id: int) -> Array:
 
 
 func get_level_scene(node_id: int) -> String:
+	if node_id == START_ID and tutorial_seen:
+		return FIRST_LEVEL_AFTER_TUTORIAL
 	return _level_scenes.get(node_id, LEVEL_SCENES[0])
 
 

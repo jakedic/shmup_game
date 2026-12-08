@@ -2,6 +2,7 @@ extends RefCounted
 class_name PlayerAbsorption
 
 const PlayerHiveShot := preload("res://player/player_hive_shot.gd")
+const PlayerFlowerShot := preload("res://player/player_flower_shot.gd")
 
 ## Handles the absorb projectile, reverting out of an absorbed form, the
 ## bubble shot (fired instead of absorbing while already transformed), and
@@ -98,6 +99,8 @@ static func reset_to_default_form(player: Player) -> void:
 	PlayerChargeShot.cancel_charge(player)
 	# Same for the hive form's planted fire-in-place (unplants, faces forward).
 	PlayerHiveShot.cancel(player)
+	# And the flower form's laser (removes any beams / aiming lines).
+	PlayerFlowerShot.cancel(player)
 
 	# Undo whichever transformation modifier is currently active. This
 	# restores exactly whatever the player's stats were before transforming

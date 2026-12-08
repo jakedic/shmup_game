@@ -30,6 +30,11 @@
 ##   that isn't pollinated (or the roll fails / nothing's in range). Each hop
 ##   removes a pollination, so a chain always ends.
 ##
+##   Pollinated enemies also take DAMAGE_TAKEN_MULT (25%) more damage from
+##   every hit while they're pollinated (see damage_taken_mult() below,
+##   applied in BaseEnemy.take_damage()). The hit that uses up the
+##   pollination still gets the bonus, since it lands before it's removed.
+##
 ## (The old rules - pollinated enemies exploding on death, and hits on them
 ## not using up a piercing shot's pierce - were removed in the rework.)
 class_name PollinatedStatus
@@ -37,6 +42,8 @@ extends StatusEffectHandler
 
 const BOUNCE_CHANCE := 0.5
 const BONUS_DAMAGE_FRACTION := 0.5
+# Pollinated enemies take this much damage from every hit (1.25 = +25%).
+const DAMAGE_TAKEN_MULT := 1.25
 # The bounce search radius is this fraction of the bubble's pop explosion
 # radius (Bubble.POP_EXPLOSION_RADIUS = 80 -> 40px), so it stays in
 # proportion if that radius is changed.
@@ -55,6 +62,10 @@ func on_apply(enemy: BaseEnemy, _data: Dictionary) -> void:
 	var visual := PollenVisual.new()
 	visual.name = "PollinatedVisual"
 	enemy.add_child(visual)
+
+
+func damage_taken_mult() -> float:
+	return DAMAGE_TAKEN_MULT
 
 
 func on_remove(enemy: BaseEnemy) -> void:

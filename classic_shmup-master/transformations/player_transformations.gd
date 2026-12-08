@@ -130,10 +130,25 @@ static func transform_hive(player: Player) -> void:
 	player.bullet_scene = load(HONEY_WALL_SHOT_SCENE)
 
 static func transform_flower(player: Player) -> void:
-	"""Flower form - placeholder: plays exactly like the normal ship for now.
-	Add its stat changes to the modifier below (same format as
-	transform_yellow / transform_red) and swap its sprite when ready."""
-	_start_placeholder_form(player, "flower", Color(1.0, 0.45, 0.8))
+	"""Flower (white) form - from absorbing a flower enemy. The main shot
+	becomes the flower enemy's laser: tap to charge and fire one, hold to
+	charge longer and fire three side by side like the flower squad. Each
+	laser stops at the first enemy it hits, and lasts longer the higher the
+	fire rate. All of the shooting lives in player/player_flower_shot.gd
+	(tuning consts at the top). The ship is tinted white
+	(PlayerVisuals.update_form_tint())."""
+	if player.transformation_timer:
+		player.transformation_timer.stop()
+		player.transformation_timer.start(player.transformation_duration)
+
+	# No stat changes for now - add them here (same format as
+	# transform_yellow / transform_hive). Still registered so reverting
+	# (which removes "transform_flower") stays symmetrical.
+	Stats.add_modifier("transform_flower", {})
+
+	player.modulate = Color(1.6, 1.6, 1.6)   # brief bright-white flash
+	var timer = player.get_tree().create_timer(0.5)
+	timer.timeout.connect(func(): player.modulate = player.player_color)
 
 # How strongly the cigar version of the gray form's shots curve toward the
 # nearest enemy - max turn rate in radians/second (see bullets/bullet.gd

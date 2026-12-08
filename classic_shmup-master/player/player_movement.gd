@@ -16,6 +16,7 @@ class_name PlayerMovement
 ## too - see post_dash_invincibility_duration / on_dash_end() below.
 
 const PlayerHoneyPowers := preload("res://player/player_honey_powers.gd")   # Gooey Liftoff / Landing
+const PlayerSeedPowers := preload("res://player/player_seed_powers.gd")   # Jumping Bloom
 
 const DASH_TINT_COLOR := Color(0.5, 0.8, 1.0, 0.7)  # blue tint used both for the plain dash and the invincibility flash
 const INVINCIBILITY_FLASH_INTERVAL := 0.08  # seconds per half-blink
@@ -216,6 +217,8 @@ static func start_dash(player: Player, direction: Vector2) -> void:
 
 	# Gooey Liftoff (orange): 3 honey walls as the jump starts.
 	PlayerHoneyPowers.fire_jump_walls(player, float(Stats.get_stat("honey", "liftoff_sticky_mult")))
+	# Jumping Bloom (white): laser flowers left where you took off.
+	PlayerSeedPowers.on_jump_start(player)
 
 static func on_dash_start(player: Player) -> void:
 	"""Visual and audio effects for dash start"""

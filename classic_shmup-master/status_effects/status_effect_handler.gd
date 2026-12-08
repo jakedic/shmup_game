@@ -45,6 +45,21 @@ func on_owner_died(_enemy: BaseEnemy, _context: Dictionary) -> void:
 	pass
 
 
+## Called from BaseEnemy.take_damage() every time the enemy actually takes
+## damage while it has this status - `amount` is the damage after armor and
+## damage multipliers, `context` is whatever the hit passed (e.g. "source",
+## "laser"). Seeded uses it to store damage for its bloom.
+func on_owner_damaged(_enemy: BaseEnemy, _amount: int, _context: Dictionary) -> void:
+	pass
+
+
+## Multiplier on damage the enemy takes while it has this status (1.0 =
+## unchanged). BaseEnemy.take_damage() multiplies every hit by this for each
+## status the enemy has - e.g. pollinated returns 1.25 (25% more damage).
+func damage_taken_mult() -> float:
+	return 1.0
+
+
 ## Return true if a piercing shot that hits an enemy currently affected by
 ## this status should NOT consume a charge of its pierce budget (still
 ## deals damage, bullet just keeps going). Used by bullet_base.gd via

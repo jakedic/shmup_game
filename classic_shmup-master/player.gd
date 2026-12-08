@@ -7,6 +7,7 @@ const POLLEN_HAVEN := preload("res://player/player_pollen_haven.gd")   # Pollen 
 const AIMER := preload("res://player/player_aimer.gd")   # Hawkeyed power-up
 const HONEY_SHOT := preload("res://player/player_honey_shot.gd")   # Secondary Shot: Honey power-up
 const HONEY_POWERS := preload("res://player/player_honey_powers.gd")   # orange power-ups (Power Comb)
+const SEED_POWERS := preload("res://player/player_seed_powers.gd")   # white power-ups (seeding aura, Flower Laser)
 
 # NOTE ON STRUCTURE:
 # This script holds the player's state (signals, exported properties,
@@ -167,6 +168,16 @@ var hive_jitter_timer: float = 0.0
 var hive_jitter_offset: Vector2 = Vector2.ZERO
 var hive_jitter_rotation: float = 0.0
 var hive_return_tween: Tween = null
+# Flower (white) form's laser - charge state and live beams
+# (see player/player_flower_shot.gd).
+var flower_charging: bool = false
+var flower_firing: bool = false
+var flower_released: bool = false
+var flower_charge_time: float = 0.0
+var flower_beams: Array = []
+var flower_triple: bool = false        # last laser was the triple (Sequential Shot repeats it)
+var flower_repeats_left: int = 0       # Sequential Shot repeats still to fire
+var flower_repeat_gap: float = 0.0
 
 var dash_time = 0.0
 
@@ -221,6 +232,7 @@ var can_absorb: bool = true
 var gray_ship_material: ShaderMaterial = null
 var yellow_ship_material: ShaderMaterial = null
 var hive_ship_material: ShaderMaterial = null   # orange tint for the hive form
+var flower_ship_material: ShaderMaterial = null # white tint for the flower form
 var intangible_flash_elapsed: float = 0.0
 var _intangible_flash_active: bool = false
 # 0..1 bright-yellow wash on the yellow form's ship while charging the shot
@@ -400,6 +412,7 @@ func _process(delta):
 	POLLEN_HAVEN.update(self)   # Pollen Haven power-up (no-op without it)
 	AIMER.update(self)   # Hawkeyed power-up aimer (no-op without it)
 	STINGER.update(self, delta)   # Stinger power-up (no-op without it)
+	SEED_POWERS.update(self, delta)   # white power-ups: Spreading Roots, Seed Dispersal, Flower Laser
 
 	# Update double-tap timers
 	update_doubletap_timers(delta)

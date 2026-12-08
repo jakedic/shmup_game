@@ -121,6 +121,10 @@ const GRAYSCALE_SHADER := preload("res://enemies/grayscale.gdshader")
 const YELLOW_TINT_SHADER := preload("res://player/yellow_tint.gdshader")
 # Hive (orange) form's tint - same shader as the yellow form.
 const HIVE_TINT_COLOR := Color(1.0, 0.55, 0.12)
+# Flower (white) form's tint - same shader again, washed toward white; its
+# charge blink flashes pure white instead of yellow.
+const FLOWER_TINT_COLOR := Color(1.0, 1.0, 1.0)
+const FLOWER_TINT_STRENGTH := 0.7
 const FORM_EXPIRY_WARNING := 3.0      # seconds left when the flashing starts
 const FORM_FLASH_SLOW := 0.2          # seconds per tint/normal swap at the start...
 const FORM_FLASH_FAST := 0.07         # ...speeding up to this by the very end
@@ -143,6 +147,14 @@ static func _form_material(player: Player, form: String) -> ShaderMaterial:
 			player.hive_ship_material.shader = YELLOW_TINT_SHADER
 			player.hive_ship_material.set_shader_parameter("tint", HIVE_TINT_COLOR)
 		return player.hive_ship_material
+	if form == "flower":
+		if player.flower_ship_material == null:
+			player.flower_ship_material = ShaderMaterial.new()
+			player.flower_ship_material.shader = YELLOW_TINT_SHADER
+			player.flower_ship_material.set_shader_parameter("tint", FLOWER_TINT_COLOR)
+			player.flower_ship_material.set_shader_parameter("strength", FLOWER_TINT_STRENGTH)
+			player.flower_ship_material.set_shader_parameter("flash_color", Color(1.0, 1.0, 1.0))
+		return player.flower_ship_material
 	return null
 
 static func update_form_tint(player: Player) -> void:
@@ -152,7 +164,8 @@ static func update_form_tint(player: Player) -> void:
 	# Never clobber some other material put on the ship by something else.
 	if ship.material != null and ship.material != player.gray_ship_material \
 			and ship.material != player.yellow_ship_material \
-			and ship.material != player.hive_ship_material:
+			and ship.material != player.hive_ship_material \
+			and ship.material != player.flower_ship_material:
 		return
 
 	var form_mat := _form_material(player, String(player.current_form))
@@ -192,6 +205,10 @@ static func update_form_tint(player: Player) -> void:
 	if player.yellow_ship_material:
 		var amount: float = 0.0 if intangible else player.charge_flash_amount
 		player.yellow_ship_material.set_shader_parameter("flash", amount)
+	# Flower form's laser charge blinks the ship white (PlayerFlowerShot).
+	if player.flower_ship_material:
+		var amount_w: float = 0.0 if intangible else player.charge_flash_amount
+		player.flower_ship_material.set_shader_parameter("flash", amount_w)
 
 	var want: Material = form_mat if tinted and not blue_beat else null
 	if ship.material != want:

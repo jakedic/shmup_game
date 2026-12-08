@@ -41,7 +41,7 @@ signal currency_changed(new_amount: int)
 # the start of a level/run). The side-panel power-up list listens to this.
 signal powerup_levels_changed
 
-const CATEGORIES = ["player", "bullet", "bubble", "pollen", "pollen_puff", "honey"]
+const CATEGORIES = ["player", "bullet", "bubble", "pollen", "pollen_puff", "honey", "seed"]
 
 # ===== TIER 1: DEFAULT =====
 # Never mutate this dictionary at runtime. If you want to tweak a base value,
@@ -134,6 +134,9 @@ var default_stats: Dictionary = {
 		# Split Shot (orange, hive_split_shot): the main shot also fires two
 		# copies 45 degrees left and right (PlayerShooting.shoot_single()).
 		"split_shot": false,
+		# Sequential Shot (white, white_sequential_shot): this many extra main
+		# shots follow right behind each normal shot.
+		"sequential_shots": 0,
 	},
 	"bullet": {
 		"speed": 250.0,
@@ -308,6 +311,43 @@ var default_stats: Dictionary = {
 		# multiplier - see PlayerPowerUps.get_level_stats().
 		"fabrication_pct": 0.0,
 	},
+	"seed": {
+		# WHITE (flower) power-ups - see "WHITE POWER-UPS" in
+		# player/player_powerups.gd and the seeded status
+		# (status_effects/seeded_status.gd). 0 = that power-up isn't owned.
+		# Secondary Shot: Flower Laser (player/player_seed_powers.gd) - how
+		# long its laser lasts vs. normal (1 / 1.5 / 2).
+		"secondary_laser_mult": 0.0,
+		# Spreading Roots / Seed Dispersal - seeding radius vs. the normal
+		# 30px (the base jump shockwave size, but not tied to it).
+		"roots_radius_mult": 0.0,
+		"dispersal_radius_mult": 0.0,
+		# Germination Blast - jumping on a bubble seeds every enemy within
+		# the pop radius x this, before the blast damage lands.
+		"germination_radius_mult": 0.0,
+		# Seed Carrier - a charged bubble seeds enemies within its own
+		# radius x this (1 = only ones it touches).
+		"carrier_radius_mult": 0.0,
+		# Bloom: a seeded enemy takes bloom_damage_pct of the damage it took
+		# while seeded when its flower blooms. Growing Nutrients multiplies
+		# all of it (bloom_damage_mult), Photosynthesis multiplies just the
+		# laser part (laser_bloom_mult).
+		"bloom_damage_pct": 0.5,
+		"bloom_damage_mult": 1.0,
+		"laser_bloom_mult": 1.0,
+		# Health a bloom petal heals (Healing Petals raises it).
+		"petal_heal": 1.0,
+		# Rebirth Budding / Jumping Bloom / Bubble Bloom - how many laser
+		# flowers appear (0 = not owned).
+		"rebirth_flowers": 0,
+		"jump_flowers": 0,
+		"bubble_flowers": 0,
+		# Speedy Synthesis - every player laser's charge time x this.
+		"laser_charge_mult": 1.0,
+		# Meticulous Mending - heal this fraction of max health when a level
+		# is cleared.
+		"level_heal_pct": 0.0,
+	},
 }
 
 # ===== TIER 2: PROGRESSION =====
@@ -320,6 +360,7 @@ var progression_overrides: Dictionary = {
 	"pollen": {},
 	"pollen_puff": {},
 	"honey": {},
+	"seed": {},
 }
 
 # ===== TIER 3: RUN MODIFIERS (persist across every level for the rest of the run, stackable, named) =====

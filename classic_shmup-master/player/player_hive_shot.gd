@@ -131,6 +131,17 @@ static func _try_fire(player: Player) -> void:
 	player.get_node("GunCooldown").start(maxf(cooldown, 0.05))
 
 	var aim: float = player.hive_aim if player.hive_planted else 0.0
+	_fire_volley(player, aim)
+	PlayerShooting.on_shoot(player)
+	# Sequential Shot (white): more volleys follow right behind, same aim.
+	PlayerShooting.schedule_follow_ups(player, func():
+		if player.current_form == "hive":
+			_fire_volley(player, aim))
+
+
+static func _fire_volley(player: Player, aim: float) -> void:
+	if player.bullet_scene == null:
+		return
 	var spawn: Vector2 = PlayerShooting.ship_center(player) + Vector2(0, MUZZLE_OFFSET).rotated(aim)
 	for angle_deg in [-SPREAD_ANGLE_DEG, 0.0, SPREAD_ANGLE_DEG]:
 		var bullet := PlayerShooting.create_bullet(player.bullet_scene)
@@ -143,4 +154,3 @@ static func _try_fire(player: Player) -> void:
 		if bullet.has_method("start"):
 			bullet.start(spawn, Vector2.UP.rotated(aim + deg_to_rad(angle_deg)))
 		player.player_shot.emit(bullet)
-	PlayerShooting.on_shoot(player)

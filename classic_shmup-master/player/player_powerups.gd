@@ -442,18 +442,206 @@ const COMB_SOURCE_POWERUP_IDS: Array[String] = [
 	"hive_power_comb",
 ]
 
+## ===== WHITE (flower) POWER-UPS =====
+## Built around the "seeded" status (status_effects/seeded_status.gd): a
+## seeded enemy stores the damage it takes for 3 seconds (or until it has
+## taken 3), then a flower blooms on it and deals 50% of that back; an enemy
+## that dies while seeded or from the bloom drops a petal that heals 1. Shared code: player/player_seed_powers.gd.
+const WHITE_POWERUPS: Array[Dictionary] = [
+	{
+		"id": "white_flower_laser",
+		# player/player_seed_powers.gd _update_secondary_laser(). Charges 0.9s, 1 damage every 0.15s, 0.5s rest after each laser.
+		"name": "Secondary Shot: Flower Laser",
+		"description": "While holding shoot, a laser charges just left of your main shot, then fires straight up like the flower enemy's. It stops at the first enemy it hits.",
+		"levels": [
+			{"summary": "Laser lasts 0.5s", "stats": {"seed": {"secondary_laser_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Laser lasts 0.75s", "stats": {"seed": {"secondary_laser_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Laser lasts 1s", "stats": {"seed": {"secondary_laser_mult": {"op": "set", "value": 2.0}}}},
+		],
+	},
+	{
+		"id": "white_spreading_roots",
+		# player/player_seed_powers.gd _update_roots(). Base radius 30px = the normal jump shockwave size, but fixed; every level is 30% bigger than 1 / 1.5 / 1.75x that.
+		"name": "Spreading Roots",
+		"description": "Enemies that come close to your ship become seeded. A dim white circle shows while one is in range. Doesn't work while jumping.",
+		"levels": [
+			{"summary": "Seeds within 39px", "stats": {"seed": {"roots_radius_mult": {"op": "set", "value": 1.3}}}},
+			{"summary": "Seeds within 58.5px", "stats": {"seed": {"roots_radius_mult": {"op": "set", "value": 1.95}}}},
+			{"summary": "Seeds within 68.25px", "stats": {"seed": {"roots_radius_mult": {"op": "set", "value": 2.275}}}},
+		],
+	},
+	{
+		"id": "white_seed_dispersal",
+		# player/player_seed_powers.gd _update_roots() while player.is_dashing.
+		"name": "Seed Dispersal",
+		"description": "Enemies you jump over become seeded. A dim white circle shows while one is in range.",
+		"levels": [
+			{"summary": "Seeds within 30px", "stats": {"seed": {"dispersal_radius_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Seeds within 45px", "stats": {"seed": {"dispersal_radius_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Seeds within 52.5px", "stats": {"seed": {"dispersal_radius_mult": {"op": "set", "value": 1.75}}}},
+		],
+	},
+	{
+		"id": "white_germination_blast",
+		# bullets/bubble.gd create_pop_damage(). Jump pop radius is 72px (80 x 0.9).
+		"name": "Germination Blast",
+		"description": "Jumping on a bubble to pop it seeds every enemy around it before the blast hits, so the blast counts toward their bloom.",
+		"levels": [
+			{"summary": "Seeds within 72px", "stats": {"seed": {"germination_radius_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Seeds within 86px", "stats": {"seed": {"germination_radius_mult": {"op": "set", "value": 1.2}}}},
+			{"summary": "Seeds within 101px", "stats": {"seed": {"germination_radius_mult": {"op": "set", "value": 1.4}}}},
+		],
+	},
+	{
+		"id": "white_seed_carrier",
+		# bullets/bubble.gd _update_seed_carrier().
+		"name": "Seed Carrier",
+		"description": "A charged bubble seeds the enemies it touches.",
+		"levels": [
+			{"summary": "Seeds enemies it touches", "stats": {"seed": {"carrier_radius_mult": {"op": "set", "value": 1.0}}}},
+			{"summary": "Seeds within 1.3x its size", "stats": {"seed": {"carrier_radius_mult": {"op": "set", "value": 1.3}}}},
+			{"summary": "Seeds within 1.6x its size", "stats": {"seed": {"carrier_radius_mult": {"op": "set", "value": 1.6}}}},
+		],
+	},
+	{
+		"id": "white_growing_nutrients",
+		# Multiplies the normal 50% bloom - status_effects/seeded_status.gd.
+		"requires_seed_source": true,
+		"name": "Growing Nutrients",
+		"description": "Blooming flowers deal more damage.",
+		"levels": [
+			{"summary": "Bloom deals 75% of stored damage", "stats": {"seed": {"bloom_damage_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Bloom deals 100% of stored damage", "stats": {"seed": {"bloom_damage_mult": {"op": "set", "value": 2.0}}}},
+			{"summary": "Bloom deals 125% of stored damage", "stats": {"seed": {"bloom_damage_mult": {"op": "set", "value": 2.5}}}},
+		],
+	},
+	{
+		"id": "white_healing_petals",
+		# Normal petal heals 1. Health is whole numbers, so fractions build up to a full point.
+		"requires_seed_source": true,
+		"name": "Healing Petals",
+		"description": "Petals dropped by blooms heal you more.",
+		"levels": [
+			{"summary": "Petals heal 1.5", "stats": {"seed": {"petal_heal": {"op": "set", "value": 1.5}}}},
+			{"summary": "Petals heal 2", "stats": {"seed": {"petal_heal": {"op": "set", "value": 2.0}}}},
+			{"summary": "Petals heal 2.5", "stats": {"seed": {"petal_heal": {"op": "set", "value": 2.5}}}},
+		],
+	},
+	{
+		"id": "white_photosynthesis",
+		# Only the laser part of the stored damage - status_effects/seeded_status.gd.
+		"requires_seed_source": true,
+		"name": "Photosynthesis",
+		"description": "Laser damage to a seeded enemy counts extra when its flower blooms.",
+		"levels": [
+			{"summary": "Laser damage x1.5 in blooms", "stats": {"seed": {"laser_bloom_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Laser damage x2 in blooms", "stats": {"seed": {"laser_bloom_mult": {"op": "set", "value": 2.0}}}},
+			{"summary": "Laser damage x2.5 in blooms", "stats": {"seed": {"laser_bloom_mult": {"op": "set", "value": 2.5}}}},
+		],
+	},
+	{
+		"id": "white_rebirth_budding",
+		# BaseEnemy.die() -> PlayerSeedPowers.on_enemy_died(). Flowers: bullets/bloom_flower.gd.
+		"name": "Rebirth Budding",
+		"description": "Enemies you kill leave behind a small flower that charges and fires a laser straight up.",
+		"levels": [
+			{"summary": "1 flower per kill", "stats": {"seed": {"rebirth_flowers": {"op": "set", "value": 1}}}},
+			{"summary": "2 flowers per kill", "stats": {"seed": {"rebirth_flowers": {"op": "set", "value": 2}}}},
+			{"summary": "3 flowers per kill", "stats": {"seed": {"rebirth_flowers": {"op": "set", "value": 3}}}},
+		],
+	},
+	{
+		"id": "white_jumping_bloom",
+		# PlayerMovement.start_dash() -> PlayerSeedPowers.on_jump_start().
+		"name": "Jumping Bloom",
+		"description": "Jumping leaves behind a small flower that charges and fires a laser straight up.",
+		"levels": [
+			{"summary": "1 flower per jump", "stats": {"seed": {"jump_flowers": {"op": "set", "value": 1}}}},
+			{"summary": "2 flowers per jump", "stats": {"seed": {"jump_flowers": {"op": "set", "value": 2}}}},
+			{"summary": "3 flowers per jump", "stats": {"seed": {"jump_flowers": {"op": "set", "value": 3}}}},
+		],
+	},
+	{
+		"id": "white_bubble_bloom",
+		# Bubble._bounce_off_player() -> PlayerSeedPowers.on_bubble_bounce().
+		"name": "Bubble Bloom",
+		"description": "When a bubble bounces off your ship, it leaves behind a small flower that charges and fires a laser straight up.",
+		"levels": [
+			{"summary": "1 flower per bounce", "stats": {"seed": {"bubble_flowers": {"op": "set", "value": 1}}}},
+			{"summary": "2 flowers per bounce", "stats": {"seed": {"bubble_flowers": {"op": "set", "value": 2}}}},
+			{"summary": "3 flowers per bounce", "stats": {"seed": {"bubble_flowers": {"op": "set", "value": 3}}}},
+		],
+	},
+	{
+		"id": "white_speedy_synthesis",
+		# Flower form laser, Secondary Shot: Flower Laser and bloom flowers.
+		"name": "Speedy Synthesis",
+		"description": "Every laser you fire charges faster.",
+		"levels": [
+			{"summary": "Laser charge 80%", "stats": {"seed": {"laser_charge_mult": {"op": "set", "value": 0.8}}}},
+			{"summary": "Laser charge 70%", "stats": {"seed": {"laser_charge_mult": {"op": "set", "value": 0.7}}}},
+			{"summary": "Laser charge 60%", "stats": {"seed": {"laser_charge_mult": {"op": "set", "value": 0.6}}}},
+		],
+	},
+	{
+		"id": "white_bombastic_burst",
+		# Jump cooldown x2 at every level.
+		"name": "Bombastic Burst",
+		"description": "Your jump takes twice as long to recharge, but its landing shockwave is bigger and hits harder.",
+		"levels": [
+			{"summary": "Shockwave size and damage x2", "stats": {"player": {"dash_cooldown": {"op": "mult", "value": 2.0}, "jump_damage": {"op": "mult", "value": 2.0}, "jump_shockwave_radius": {"op": "mult", "value": 2.0}}}},
+			{"summary": "Shockwave size and damage x2.25", "stats": {"player": {"dash_cooldown": {"op": "mult", "value": 2.0}, "jump_damage": {"op": "mult", "value": 2.25}, "jump_shockwave_radius": {"op": "mult", "value": 2.25}}}},
+			{"summary": "Shockwave size and damage x2.5", "stats": {"player": {"dash_cooldown": {"op": "mult", "value": 2.0}, "jump_damage": {"op": "mult", "value": 2.5}, "jump_shockwave_radius": {"op": "mult", "value": 2.5}}}},
+		],
+	},
+	{
+		"id": "white_meticulous_mending",
+		# BaseLevel.change_levels() -> PlayerSeedPowers.heal_after_level().
+		"name": "Meticulous Mending",
+		"description": "Heals part of your max health every time you clear a level.",
+		"levels": [
+			{"summary": "Heal 5% after each level", "stats": {"seed": {"level_heal_pct": {"op": "set", "value": 0.05}}}},
+			{"summary": "Heal 7.5% after each level", "stats": {"seed": {"level_heal_pct": {"op": "set", "value": 0.075}}}},
+			{"summary": "Heal 10% after each level", "stats": {"seed": {"level_heal_pct": {"op": "set", "value": 0.1}}}},
+		],
+	},
+	{
+		"id": "white_sequential_shot",
+		# PlayerShooting.shoot(). Follow-ups 0.05s apart. Damage x0.7 at every level.
+		"name": "Sequential Shot",
+		"description": "Your main shot does 30% less damage, but extra shots follow right behind each one.",
+		"levels": [
+			{"summary": "+1 shot behind", "stats": {"player": {"sequential_shots": {"op": "set", "value": 1}}, "bullet": {"damage": {"op": "mult", "value": 0.7}}}},
+			{"summary": "+2 shots behind", "stats": {"player": {"sequential_shots": {"op": "set", "value": 2}}, "bullet": {"damage": {"op": "mult", "value": 0.7}}}},
+			{"summary": "+3 shots behind", "stats": {"player": {"sequential_shots": {"op": "set", "value": 3}}, "bullet": {"damage": {"op": "mult", "value": 0.7}}}},
+		],
+	},
+]
+
+# Power-ups that seed enemies. Owning any of these unlocks power-ups flagged
+# "requires_seed_source" (Growing Nutrients, Healing Petals, Photosynthesis).
+# (The flower FORM's laser also seeds, but a form isn't owned.)
+const SEED_SOURCE_POWERUP_IDS: Array[String] = [
+	"white_spreading_roots",
+	"white_seed_dispersal",
+	"white_germination_blast",
+	"white_seed_carrier",
+]
+
 # enemy_type (as returned by e.g. YellowEnemy.get_enemy_type()) -> pool of
 # power-ups that type's power bubbles can grant. Add more enemy types here
 # (e.g. "red") once their power-ups are designed.
 const POWERUPS_BY_ENEMY_TYPE: Dictionary = {
 	"yellow": YELLOW_POWERUPS,
 	"hive": ORANGE_POWERUPS,
+	"flower": WHITE_POWERUPS,
 }
 
 # Page / label name for an enemy type's power-ups when it isn't just the
 # type in capitals (the hive's power-ups are the ORANGE ones).
 const ENEMY_TYPE_TITLES: Dictionary = {
 	"hive": "ORANGE",
+	"flower": "WHITE",
 }
 
 # enemy_type -> accent color PowerupPopup uses for that type's border/header
@@ -463,6 +651,7 @@ const ENEMY_TYPE_ACCENT_COLORS: Dictionary = {
 	"yellow": Color(1.0, 0.85882353, 0.2),
 	"gray": Color(0.65, 0.67, 0.72),
 	"hive": Color(1.0, 0.6, 0.15),
+	"flower": Color(0.95, 0.95, 0.95),
 }
 
 # Fallback accent color for a power-up whose enemy type isn't in
@@ -746,6 +935,8 @@ static func get_available_powerups_for_enemy_type(enemy_type: String) -> Array:
 		if powerup.get("requires_sticky_source", false) and not _player_owns_any(STICKY_SOURCE_POWERUP_IDS):
 			continue
 		if powerup.get("requires_comb_source", false) and not _player_owns_any(COMB_SOURCE_POWERUP_IDS):
+			continue
+		if powerup.get("requires_seed_source", false) and not _player_owns_any(SEED_SOURCE_POWERUP_IDS):
 			continue
 		# A leveled power-up already at its top level has nothing left to give.
 		if is_maxed(powerup.get("id", "")):

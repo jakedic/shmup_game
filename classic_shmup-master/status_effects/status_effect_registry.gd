@@ -20,8 +20,10 @@ extends RefCounted
 # Use these constants instead of typing the raw string elsewhere.
 const POLLINATED := "pollinated"
 const STICKY := "sticky"   # hive form's honey walls - see sticky_status.gd
+const SEEDED := "seeded"   # flower form's laser + white power-ups - see seeded_status.gd
 
 const StickyStatus := preload("res://status_effects/sticky_status.gd")
+const SeededStatus := preload("res://status_effects/seeded_status.gd")
 
 static var _handlers: Dictionary = {}  # status_name -> StatusEffectHandler
 static var _initialized: bool = false
@@ -38,6 +40,8 @@ static func _ensure_initialized() -> void:
 		register_handler(POLLINATED, PollinatedStatus.new())
 	if not _handlers.has(STICKY):
 		register_handler(STICKY, StickyStatus.new())
+	if not _handlers.has(SEEDED):
+		register_handler(SEEDED, SeededStatus.new())
 
 
 static func register_handler(status_name: String, handler: StatusEffectHandler) -> void:

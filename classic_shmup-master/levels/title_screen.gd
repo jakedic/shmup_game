@@ -7,6 +7,8 @@ func _ready() -> void:
 	# Back at the title = no longer in a Test-menu launch (see
 	# TestOptions.launched_from_test_menu).
 	TestOptions.launched_from_test_menu = false
+	# Continue needs a save (made the first time New Game is pressed).
+	$ContinueButton.disabled = not GameProgress.has_save()
 	MenuKeys.focus_first(_buttons())
 	_opened_msec = Time.get_ticks_msec()
 
@@ -15,7 +17,7 @@ var _opened_msec := 0
 
 
 func _buttons() -> Array:
-	return [$StartButton, $TutorialButton, $TestButton]
+	return [$ContinueButton, $NewGameButton, $TutorialButton, $TestButton]
 
 
 func _input(event: InputEvent) -> void:
@@ -28,8 +30,17 @@ func _input(event: InputEvent) -> void:
 
 
 
-func _on_start_button_pressed() -> void:
-	GameProgress.start_new_run()
+func _on_continue_button_pressed() -> void:
+	# Keeps saved progress: once the tutorial has been finished or skipped,
+	# runs start on level_0 (GameProgress.get_level_scene()).
+	GameProgress.continue_game()
+	GameShell.change_scene("res://levels/overworld.tscn")
+
+
+func _on_new_game_button_pressed() -> void:
+	# Wipes saved progress - the run opens on the tutorial's dialogue, where
+	# the player chooses to play it or skip to level_0.
+	GameProgress.new_game()
 	GameShell.change_scene("res://levels/overworld.tscn")
 
 

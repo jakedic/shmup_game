@@ -1,9 +1,9 @@
 extends RefCounted
 class_name PlayerChargeShot
 
-## Yellow form's charge shot: hold "shoot" to charge up (flashing yellow,
-## then solid yellow once fully charged), release to fire a single
-## powerful, piercing bullet. Releasing before it's fully charged no longer
+## Yellow form's charge shot: hold "shoot" to charge up (flashing yellow),
+## and the single powerful, piercing bullet fires on its own the moment
+## it's fully charged (holding keeps charging the next one). Releasing before it's fully charged no longer
 ## just cancels the shot - it fires a slow, harmless "pollen puff" instead
 ## (bullets/bullet_pollen_puff.gd), guaranteed to inflict "pollinated" on
 ## whatever it touches. See _release_charge()/_fire_pollen_puff() below.
@@ -20,22 +20,42 @@ class_name PlayerChargeShot
 ## path stays a true no-shot cancel, not a puff, since the player didn't
 ## choose to release it.
 
+# True while the current charge was started automatically by still holding
+# shoot after a charged shot went off (rather than a fresh press). Letting go
+# of one of those just stops charging - no pollen puff - so releasing the
+# button right after an auto-fired shot doesn't also spit out a puff.
+static var _charge_is_repeat: bool = false
+
 static func handle_input(player: Player, delta: float) -> void:
-	if Input.is_action_just_pressed("shoot") and player.can_shoot and player.is_alive and not player.is_charging_shot:
-		_start_charge(player)
+	# (2026-12-08) The charged shot fires by itself the moment it's fully
+	# charged - no need to let go. Keep holding and it starts charging the
+	# next one as soon as the gun cooldown is ready. Letting go of a fresh
+	# charge early still fires the pollen puff, as before.
+	if not player.is_charging_shot and player.can_shoot and player.is_alive:
+		if Input.is_action_just_pressed("shoot"):
+			_start_charge(player, false)
+		elif Input.is_action_pressed("shoot"):
+			_start_charge(player, true)
 
 	if not player.is_charging_shot:
 		return
 
 	if Input.is_action_pressed("shoot"):
 		_update_charge(player, delta)
+		if player.charge_shot_time >= effective_charge_duration(player):
+			_release_charge(player)
+			return
 
-	if Input.is_action_just_released("shoot"):
-		_release_charge(player)
+	if Input.is_action_just_released("shoot") and player.is_charging_shot:
+		if _charge_is_repeat:
+			cancel_charge(player)
+		else:
+			_release_charge(player)
 
-static func _start_charge(player: Player) -> void:
+static func _start_charge(player: Player, is_repeat: bool) -> void:
 	player.is_charging_shot = true
 	player.charge_shot_time = 0.0
+	_charge_is_repeat = is_repeat
 
 # Seconds of invulnerability the player gets the moment the charge shot
 # becomes fully charged - TURNED OFF for now (2026-11-11). Set
@@ -130,13 +150,18 @@ static func cancel_charge(player: Player) -> void:
 	player.charge_flash_amount = 0.0
 
 static func _fire_charged_shot(player: Player) -> void:
+	player.can_shoot = false
+	player.get_node("GunCooldown").start()
+	if _spawn_charged_bullet(player):
+		PlayerShooting.on_shoot(player)
+	# Sequential Shot (white): more charged shots follow right behind.
+	PlayerShooting.schedule_follow_ups(player, func(): _spawn_charged_bullet(player))
+
+static func _spawn_charged_bullet(player: Player) -> bool:
 	var bullet_type = player.bullet_yellow_scene if player.bullet_yellow_scene else player.bullet_scene
 	var bullet = PlayerShooting.create_bullet(bullet_type)
 	if not bullet:
-		return
-
-	player.can_shoot = false
-	player.get_node("GunCooldown").start()
+		return false
 
 	GameShell.game_root().add_child(bullet)
 	# Lets pollen puffs notice this shot flying through them (see
@@ -154,7 +179,7 @@ static func _fire_charged_shot(player: Player) -> void:
 		bullet.start(PlayerShooting.muzzle(player))
 
 	player.player_shot.emit(bullet)
-	PlayerShooting.on_shoot(player)
+	return true
 
 static func _fire_pollen_puff(player: Player) -> void:
 	"""Consolation prize for releasing the charge shot too early: a larger,
@@ -164,13 +189,19 @@ static func _fire_pollen_puff(player: Player) -> void:
 	PlayerPollenShot._spawn_one() uses for the "pollen" category."""
 	if not player.bullet_pollen_puff_scene:
 		return
-
-	var bullet: Node2D = player.bullet_pollen_puff_scene.instantiate()
-	if not bullet:
-		return
-
 	player.can_shoot = false
 	player.get_node("GunCooldown").start()
+	if _spawn_pollen_puff(player):
+		PlayerShooting.on_shoot(player)
+	# Sequential Shot (white): more puffs follow right behind.
+	PlayerShooting.schedule_follow_ups(player, func(): _spawn_pollen_puff(player))
+
+static func _spawn_pollen_puff(player: Player) -> bool:
+	if not player.bullet_pollen_puff_scene:
+		return false
+	var bullet: Node2D = player.bullet_pollen_puff_scene.instantiate()
+	if not bullet:
+		return false
 
 	# Add to the tree first so _ready() runs, then apply the live
 	# Stats-driven values - same reason as _fire_charged_shot() above: the
@@ -196,4 +227,4 @@ static func _fire_pollen_puff(player: Player) -> void:
 		bullet.start(PlayerShooting.muzzle(player))
 
 	player.player_shot.emit(bullet)
-	PlayerShooting.on_shoot(player)
+	return true

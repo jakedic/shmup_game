@@ -20,30 +20,39 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0, 0, 0, 1)
 
-[node name="StartButton" type="Button" parent="." unique_id=233015018]
+[node name="ContinueButton" type="Button" parent="." unique_id=233015018]
 layout_mode = 0
-offset_left = 83.0
-offset_top = 107.0
-offset_right = 160.0
-offset_bottom = 155.0
-text = "Start"
+offset_left = 71.0
+offset_top = 90.0
+offset_right = 171.0
+offset_bottom = 130.0
+text = "Continue"
+
+[node name="NewGameButton" type="Button" parent="."]
+layout_mode = 0
+offset_left = 71.0
+offset_top = 138.0
+offset_right = 171.0
+offset_bottom = 178.0
+text = "New Game"
 
 [node name="TutorialButton" type="Button" parent="." unique_id=233015019]
 layout_mode = 0
-offset_left = 83.0
-offset_top = 165.0
-offset_right = 160.0
-offset_bottom = 213.0
+offset_left = 71.0
+offset_top = 186.0
+offset_right = 171.0
+offset_bottom = 226.0
 text = "Tutorial"
 
 [node name="TestButton" type="Button" parent="."]
 layout_mode = 0
-offset_left = 83.0
-offset_top = 223.0
-offset_right = 160.0
-offset_bottom = 271.0
+offset_left = 71.0
+offset_top = 234.0
+offset_right = 171.0
+offset_bottom = 274.0
 text = "Test"
 
-[connection signal="pressed" from="StartButton" to="." method="_on_start_button_pressed"]
+[connection signal="pressed" from="ContinueButton" to="." method="_on_continue_button_pressed"]
+[connection signal="pressed" from="NewGameButton" to="." method="_on_new_game_button_pressed"]
 [connection signal="pressed" from="TutorialButton" to="." method="_on_tutorial_button_pressed"]
 [connection signal="pressed" from="TestButton" to="." method="_on_test_button_pressed"]
