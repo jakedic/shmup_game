@@ -31,7 +31,7 @@ const START_TRANSFORMED := true
 
 # Shop test: skip the level and open the shop with this much to spend.
 const SHOP_TEST := true
-const SHOP_TEST_CURRENCY := 5000
+const SHOP_TEST_CURRENCY := 50000
 const SHOP_SCENE := "res://levels/shop.tscn"
 
 

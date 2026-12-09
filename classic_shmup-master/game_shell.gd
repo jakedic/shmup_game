@@ -175,6 +175,10 @@ var _info_card: Control   # tutorial cards (info_card.gd) - see BaseLevel.show_i
 var _tutorial_panel: Control
 # Level missions + medal total, same spot (mission_panel.gd) - see set_missions().
 var _mission_panel: Control
+# Wide mode (set_wide_mode()): the game viewport stretches from the play
+# area's left edge to the right edge of the window, covering the right side
+# panel - used by the shop. Reset on every scene change.
+var _wide_mode := false
 var _powerup_hud: Control   # left panel, above the portrait: one square per power-up (powerup_hud.gd)
 const POWERUP_HUD_ROWS := 4  # rows of power-up squares kept free above the portrait
 # Face of whoever is talking right now (null = the pilot's neutral face).
@@ -362,6 +366,32 @@ func clear_tutorial_panel() -> void:
 func set_missions(missions: Array, medals: int) -> void:
 	if _mission_panel:
 		_mission_panel.set_missions(missions, medals)
+
+
+# --- Wide mode (the shop) ---
+
+## The current scene gets the play area AND the right side panel as one
+## wide screen (its root Control's size grows to match). The left panel
+## stays, showing just the portrait and power-up squares (side_hud), the
+## stats box is hidden. Turned off automatically on the next scene change.
+func set_wide_mode(on: bool, side_hud: bool = true) -> void:
+	_wide_mode = on
+	if on:
+		if _portrait_frame:
+			_portrait_frame.visible = side_hud
+		if _powerup_hud:
+			_powerup_hud.visible = side_hud
+		if _stats_box:
+			_stats_box.visible = false
+	else:
+		_set_hud_visible(_hud_users > 0)
+	_layout()
+
+
+## Size of the game viewport in logical units right now (PLAY_SIZE, or wider
+## in wide mode).
+func game_size() -> Vector2:
+	return Vector2(_viewport.size_2d_override) if _viewport else PLAY_SIZE
 
 
 func clear_missions() -> void:
@@ -695,6 +725,8 @@ func _do_change_scene(path: String) -> void:
 	clear_dialogue()
 	clear_tutorial_panel()
 	clear_missions()
+	if _wide_mode:
+		set_wide_mode(false)
 	for child in _viewport.get_children():
 		_viewport.remove_child(child)
 		child.queue_free()
@@ -1079,14 +1111,19 @@ func _layout() -> void:
 	var scale_factor := 1.0
 	if vis.x > 0 and vis.y > 0:
 		scale_factor = max(min(win.x / vis.x, win.y / vis.y), 1.0)
-	var render_size := Vector2i((PLAY_SIZE * scale_factor).ceil())
+	# Wide mode (the shop): the game area also covers the right side panel.
+	var game_area := PLAY_SIZE
+	if _wide_mode:
+		game_area = Vector2(floorf(vis.x - play_pos.x - HUD_MARGIN), PLAY_SIZE.y)
+	_viewport.size_2d_override = Vector2i(game_area)
+	var render_size := Vector2i((game_area * scale_factor).ceil())
 	_viewport.size = render_size
 	_container.size = Vector2(render_size)
-	_container.scale = PLAY_SIZE / Vector2(render_size)
+	_container.scale = game_area / Vector2(render_size)
 	_container.position = play_pos
 
 	_border.position = play_pos - Vector2.ONE
-	_border.size = PLAY_SIZE + Vector2(2, 2)
+	_border.size = game_area + Vector2(2, 2)
 
 	# HUD pieces: each fills its side panel's width (up to a cap), and both
 	# sit with their bottoms level with the bottom of the play area.

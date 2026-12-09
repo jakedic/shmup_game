@@ -2,112 +2,426 @@ extends Control
 const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrows + J/Space/Enter
 const TestOptions := preload("res://test_options.gd")
 
-## Space-themed shop screen, reached by landing on the overworld's shop layer
-## (see GameProgress.SHOP_LAYER_INDEX / is_shop_node()). Offers 3 random
-## abilities drawn from the full power-up pool (see
-## PlayerPowerUps.get_random_shop_offers()) at a flat ABILITY_COST currency
-## each - the player can buy any subset of the 3 offered this visit. Each
-## purchase becomes a permanent run modifier, exactly like a power-up chosen
-## at the end-of-level popup (see Stats.choose_run_powerup()), so it carries
-## into every level for the rest of the run.
+## Space-themed shop screen, reached by landing on an overworld shop node
+## (GameProgress.is_shop_node()). Uses the whole screen to the right of the
+## left side panel (GameShell.set_wide_mode()); the left panel keeps the
+## portrait and the power-up squares, like during a level.
 ##
-## Currency is earned from level score (see BaseLevel.change_levels()) and
-## persists across levels/shops for the rest of the run, same lifetime as
-## Stats.run_modifiers - both are wiped on a loss (see
-## GameProgress.reset_run()).
+## Everything is bought with currency (earned from level score - see
+## BaseLevel.change_levels()), and everything bought is kept for the rest of
+## the run, like an end-of-level pick (PlayerPowerUps.grant_for_run()).
+## Every item can be bought once per visit. The full list of shop items is
+## kept in the "Shop Items" tab of the Powerup Ideas Google Sheet.
 ##
-## Drawn entirely in code (same approach as levels/overworld.gd) rather than
-## with Container/Button nodes, to sidestep the min-size/anchor pitfalls
-## those ran into before (see powerup_choice_popup.gd's history) and to
-## match the overworld's visual style. Navigation is two rows: Left/Right
-## cycles between the offered cards, Down moves to the "Leave Shop" button
-## below them, Up moves back to the cards - the "start" action (Enter) buys
-## the highlighted card, or leaves the shop if the button is highlighted.
+##   +---------------------------------------------+---------------+
+##   | * SHOP *                          $ 5000     |               |
+##   |  [power-up] [power-up] [power-up]  (5000)   |  [pack] 1500  |
+##   |                                             |  [pack] 1500  |
+##   |  [bottom item]        [bottom item]         |               |
+##   |                    [ LEAVE SHOP ]                           |
+##   +-------------------------------------------------------------+
+##
+##   Power-ups (3)  - random power-ups (PlayerPowerUps.get_random_shop_offers()),
+##                    card border and name in the power-up's color. CARD_COST.
+##   Packs (2)      - a colored square; buying it gives a random power-up of
+##                    that color (yellow / orange / white / gray). PACK_COST.
+##   Bottom (2)     - two of BOTTOM_ITEMS at random, drawn as simple shapes:
+##                    upgrade a random power-up you own, upgrade one you
+##                    choose, a random gray power-up, or a gray power-up you
+##                    choose. The "choose" ones open a list first; you only
+##                    pay once you've picked.
+##
+## Highlighting a pack or bottom item pops up a box saying what it does; in
+## a choice list, the highlighted power-up's description shows under it.
+##
+## Arrow keys / WASD move the highlight to the nearest item that way;
+## J / Space / Enter buys (or leaves). Left from the left-most item moves
+## into the power-up squares on the left panel (GameShell powerup browsing,
+## same as the pause menu) to look at what you already have; Right off the
+## squares, or J / Esc, comes back. In a choice list: Up/Down to move,
+## J / Space / Enter to pick, Left (or Esc) to cancel.
 
-const MAP_WIDTH := 240.0
-const MAP_HEIGHT := 320.0
-const STAR_COUNT := 40
-const ABILITY_COST := 100
+const STAR_COUNT := 70
+const CARD_COST := 5000
+const PACK_COST := 1500
 const OFFER_COUNT := 3
+const PACK_COUNT := 2
+const BOTTOM_COUNT := 2
 
-const CARD_WIDTH := 70.0
-const CARD_HEIGHT := 160.0
-const CARD_GAP := 5.0
-const CARD_TOP := 56.0
+# Colors a pack can be: enemy type ("gray" = the gray pool).
+const PACK_TYPES := ["yellow", "hive", "flower", "gray"]
+
+# Bottom-row items (BOTTOM_COUNT of these, different, at random each visit).
+const BOTTOM_ITEMS := [
+	{"id": "upgrade_random", "name": "Random Upgrade", "cost": 1000,
+		"description": "Raises a random power-up you have by 1 level."},
+	{"id": "upgrade_choice", "name": "Chosen Upgrade", "cost": 3000,
+		"description": "Raise a power-up of your choice by 1 level."},
+	{"id": "gray_random", "name": "Gray Booster", "cost": 1000,
+		"description": "A random gray stat power-up (or +1 level if you have it)."},
+	{"id": "gray_choice", "name": "Gray Pick", "cost": 3000,
+		"description": "A gray stat power-up of your choice (or +1 level if you have it)."},
+]
+
+const MARGIN := 8.0
+const HEADER_H := 30.0
+const CARD_W := 68.0
+const CARD_H := 188.0
+const CARD_GAP := 6.0
+const PACK_SIZE := 40.0
+const BOTTOM_W := 74.0
+const BOTTOM_H := 48.0
+const SHAPE_SIZE := 22.0
+const TIP_W := 150.0
+const LEAVE_W := 118.0
+const LEAVE_H := 22.0
+
+const BG := Color(0, 0, 0, 1)
+const BOX := Color(0.06, 0.07, 0.15, 1.0)
+const DIM_BORDER := Color(0.35, 0.37, 0.5, 0.7)
+const GOLD := Color(1.0, 0.85, 0.35)
+const TEXT := Color(0.85, 0.87, 0.95)
+const SUBTEXT := Color(0.7, 0.72, 0.8)
+const SOLD := Color(0.4, 0.85, 0.55)
+const TOO_POOR := Color(0.85, 0.4, 0.4)
 
 var stars: Array = []
 var pulse_time: float = 0.0
-var offered: Array = []    # up to OFFER_COUNT power-up dicts on offer this visit
-var purchased: Array = []  # parallel bool array - which of `offered` is bought
 
-# Navigation is two rows: the card row (cursor_row == 0, Left/Right cycles
-# `cursor_index` through `offered`) and the "Leave Shop" button below it
-# (cursor_row == 1). Down moves from the cards to the Leave button, Up moves
-# back, and Enter ("start") activates whichever is currently highlighted.
-var cursor_row: int = 0
-var cursor_index: int = 0
+# Every selectable thing on screen: {kind, index, rect}. kind is "card",
+# "pack", "bottom" or "leave". Built by _layout_slots().
+var _slots: Array = []
+var _cursor: int = 0
 
+var offered: Array = []        # power-up dicts on the cards
+var card_bought: Array = []
+var packs: Array = []          # {type, bought, result}
+var bottom: Array = []         # {item (BOTTOM_ITEMS entry), bought, result}
 
-func _ready() -> void:
-	stars.clear()
-	for i in range(STAR_COUNT):
-		stars.append(Vector2(randf() * MAP_WIDTH, randf() * MAP_HEIGHT))
+# Choice list (for the "choose" bottom items): null when closed.
+var _picker: Dictionary = {}   # {bottom_index, options: Array[power-up dicts], cursor, scroll}
 
-	offered = PlayerPowerUps.get_random_shop_offers(OFFER_COUNT)
-	purchased.clear()
-	for i in range(offered.size()):
-		purchased.append(false)
-	cursor_index = 0
-	# No cards to show - land straight on the Leave button, otherwise start
-	# on the card row.
-	cursor_row = 1 if offered.is_empty() else 0
+# Browsing the power-up squares on the left panel (see _start_browse()).
+# powerup_hud.gd only keeps its keyboard highlight while the current scene
+# says it's paused, so this doubles as that flag.
+var is_paused := false
 
-	set_process(true)
-
-
-func _process(delta: float) -> void:
-	pulse_time += delta
-	queue_redraw()
-
+var _message := ""             # short line under the header ("Not enough $")
+var _message_t := 999.0
 
 var _opened_msec := Time.get_ticks_msec()   # see MenuKeys.too_soon()
 
 
-func _input(event: InputEvent) -> void:
-	if cursor_row == 0 and offered.size() > 1:
-		if event.is_action_pressed("right"):
-			cursor_index = (cursor_index + 1) % offered.size()
-		elif event.is_action_pressed("left"):
-			cursor_index = (cursor_index - 1 + offered.size()) % offered.size()
+func _ready() -> void:
+	GameShell.set_wide_mode(true)
 
-	if event.is_action_pressed("down") and cursor_row == 0:
-		cursor_row = 1
-	elif event.is_action_pressed("up") and cursor_row == 1 and not offered.is_empty():
-		cursor_row = 0
+	offered = PlayerPowerUps.get_random_shop_offers(OFFER_COUNT)
+	card_bought.clear()
+	for i in offered.size():
+		card_bought.append(false)
+
+	var pack_types: Array = PACK_TYPES.duplicate()
+	pack_types.shuffle()
+	packs.clear()
+	for i in mini(PACK_COUNT, pack_types.size()):
+		packs.append({"type": pack_types[i], "bought": false, "result": ""})
+
+	var items: Array = BOTTOM_ITEMS.duplicate()
+	items.shuffle()
+	bottom.clear()
+	for i in mini(BOTTOM_COUNT, items.size()):
+		bottom.append({"item": items[i], "bought": false, "result": ""})
+
+	resized.connect(_on_resized)
+	_on_resized()
+	set_process(true)
+
+
+func _on_resized() -> void:
+	stars.clear()
+	for i in range(STAR_COUNT):
+		stars.append(Vector2(randf() * size.x, randf() * size.y))
+	var old_kind := ""
+	var old_index := -1
+	if _cursor < _slots.size():
+		old_kind = _slots[_cursor].kind
+		old_index = _slots[_cursor].index
+	_layout_slots()
+	_cursor = 0
+	for i in _slots.size():
+		if _slots[i].kind == old_kind and _slots[i].index == old_index:
+			_cursor = i
+
+
+func _process(delta: float) -> void:
+	pulse_time += delta
+	if _message_t < 2.0:
+		_message_t += delta
+		if _message_t >= 2.0:
+			_message = ""
+	queue_redraw()
+
+
+# ---------------------------------------------------------------------------
+# Layout
+# ---------------------------------------------------------------------------
+
+func _right_col_x() -> float:
+	"""Left edge of the packs column (the old right side panel area)."""
+	return maxf(size.x - (PACK_SIZE + 70.0) - MARGIN, MARGIN + 3.0 * (CARD_W + CARD_GAP))
+
+
+func _layout_slots() -> void:
+	_slots.clear()
+	var top := HEADER_H + 4.0
+	# Cards, centered in the space left of the packs column.
+	var main_w := _right_col_x() - MARGIN * 2.0
+	var cards_w := offered.size() * CARD_W + maxi(offered.size() - 1, 0) * CARD_GAP
+	var x0 := MARGIN + (main_w - cards_w) * 0.5
+	for i in offered.size():
+		_slots.append({"kind": "card", "index": i,
+			"rect": Rect2(x0 + i * (CARD_W + CARD_GAP), top, CARD_W, CARD_H)})
+	# Packs, stacked down the right column.
+	var px := _right_col_x()
+	for i in packs.size():
+		_slots.append({"kind": "pack", "index": i,
+			"rect": Rect2(px, top + 16.0 + i * (PACK_SIZE + 34.0), size.x - px - MARGIN, PACK_SIZE)})
+	# Bottom items: small shapes in a row under the cards.
+	var by := top + CARD_H + 8.0
+	var row_w := bottom.size() * BOTTOM_W + maxi(bottom.size() - 1, 0) * 24.0
+	var bx := MARGIN + (main_w - row_w) * 0.5
+	for i in bottom.size():
+		_slots.append({"kind": "bottom", "index": i,
+			"rect": Rect2(bx + i * (BOTTOM_W + 24.0), by, BOTTOM_W, BOTTOM_H)})
+	# Leave button.
+	_slots.append({"kind": "leave", "index": 0,
+		"rect": Rect2((size.x - LEAVE_W) * 0.5, size.y - LEAVE_H - 8.0, LEAVE_W, LEAVE_H)})
+
+
+# ---------------------------------------------------------------------------
+# Input
+# ---------------------------------------------------------------------------
+
+func _input(event: InputEvent) -> void:
+	if not _picker.is_empty():
+		_picker_input(event)
+		get_viewport().set_input_as_handled()
+		return
+	if is_paused:
+		_browse_input(event)
+		return
+
+	var dir := Vector2.ZERO
+	if event.is_action_pressed("right"):
+		dir = Vector2.RIGHT
+	elif event.is_action_pressed("left"):
+		dir = Vector2.LEFT
+	elif event.is_action_pressed("down"):
+		dir = Vector2.DOWN
+	elif event.is_action_pressed("up"):
+		dir = Vector2.UP
+	if dir != Vector2.ZERO:
+		_move_cursor(dir)
+		get_viewport().set_input_as_handled()
+		return
 
 	if MenuKeys.is_confirm(event) and not MenuKeys.too_soon(_opened_msec):
-		_activate_cursor()
+		get_viewport().set_input_as_handled()
+		_activate(_slots[_cursor])
 
 
-func _activate_cursor() -> void:
-	if cursor_row == 1:
-		_leave_shop()
+func _move_cursor(dir: Vector2) -> void:
+	"""Highlight the closest item in direction `dir` (favoring ones straight
+	that way). Nothing that way -> stays put."""
+	var from: Vector2 = (_slots[_cursor].rect as Rect2).get_center()
+	var best := -1
+	var best_score := INF
+	for i in _slots.size():
+		if i == _cursor:
+			continue
+		var delta: Vector2 = (_slots[i].rect as Rect2).get_center() - from
+		var along := delta.dot(dir)
+		if along <= 1.0:
+			continue
+		var score := along + absf(delta.cross(dir)) * 2.0
+		if score < best_score:
+			best_score = score
+			best = i
+	if best >= 0:
+		_cursor = best
+	elif dir == Vector2.LEFT:
+		_start_browse()
+
+
+# ----- Browsing your power-ups (left panel squares) -----
+
+func _start_browse() -> void:
+	if GameShell.powerup_browse_begin():
+		is_paused = true
 	else:
-		_try_purchase(cursor_index)
+		_say("No power-ups yet")
 
 
-func _try_purchase(index: int) -> void:
-	if purchased[index]:
+func _end_browse() -> void:
+	GameShell.powerup_browse_end()
+	is_paused = false
+
+
+func _browse_input(event: InputEvent) -> void:
+	var dir := Vector2i.ZERO
+	if event.is_action_pressed("right"):
+		dir = Vector2i.RIGHT
+	elif event.is_action_pressed("left"):
+		dir = Vector2i.LEFT
+	elif event.is_action_pressed("up"):
+		dir = Vector2i.UP
+	elif event.is_action_pressed("down"):
+		dir = Vector2i.DOWN
+	if dir != Vector2i.ZERO:
+		if not GameShell.powerup_browse_move(dir):
+			_end_browse()   # moved right off the squares - back to the shop
+		get_viewport().set_input_as_handled()
+	elif MenuKeys.is_confirm(event) or event.is_action_pressed("ui_cancel"):
+		_end_browse()
+		get_viewport().set_input_as_handled()
+
+
+func _activate(slot: Dictionary) -> void:
+	match String(slot.kind):
+		"leave":
+			_leave_shop()
+		"card":
+			_buy_card(int(slot.index))
+		"pack":
+			_buy_pack(int(slot.index))
+		"bottom":
+			_buy_bottom(int(slot.index))
+
+
+func _say(text: String) -> void:
+	_message = text
+	_message_t = 0.0
+
+
+func _pay(cost: int) -> bool:
+	if Stats.spend_currency(cost):
+		return true
+	_say("Not enough $")
+	return false
+
+
+# ---------------------------------------------------------------------------
+# Buying
+# ---------------------------------------------------------------------------
+
+func _buy_card(i: int) -> void:
+	if card_bought[i]:
 		return
-	if not Stats.spend_currency(ABILITY_COST):
-		return  # can't afford it - no-op
-	var powerup: Dictionary = offered[index]
-	PlayerPowerUps.grant_for_run(powerup.get("id", ""))
-	purchased[index] = true
+	if not _pay(CARD_COST):
+		return
+	PlayerPowerUps.grant_for_run(offered[i].get("id", ""))
+	card_bought[i] = true
+
+
+func _pack_pool(pack_type: String) -> Array:
+	"""Power-ups a pack of this color can give right now (eligible, not maxed)."""
+	if pack_type == "gray":
+		return _gray_pool()
+	return PlayerPowerUps.get_available_powerups_for_enemy_type(pack_type)
+
+
+func _gray_pool() -> Array:
+	var out: Array = []
+	for p: Dictionary in PlayerPowerUps.GRAY_POWERUPS:
+		if not PlayerPowerUps.is_maxed(p.get("id", "")):
+			out.append(p)
+	return out
+
+
+func _owned_upgradable() -> Array:
+	"""Power-ups kept for the run that can still go up a level."""
+	var out: Array = []
+	for p: Dictionary in PlayerPowerUps.get_every_powerup():
+		var pid: String = p.get("id", "")
+		if not PlayerPowerUps.is_leveled(p):
+			continue
+		if Stats.get_run_powerup_level(pid) > 0 and not PlayerPowerUps.is_maxed(pid):
+			out.append(p)
+	return out
+
+
+func _buy_pack(i: int) -> void:
+	var pack: Dictionary = packs[i]
+	if pack.bought:
+		return
+	var pool := _pack_pool(String(pack.type))
+	if pool.is_empty():
+		_say("Nothing left in this pack")
+		return
+	if not _pay(PACK_COST):
+		return
+	var got: Dictionary = pool[randi() % pool.size()]
+	PlayerPowerUps.grant_for_run(got.get("id", ""))
+	pack.bought = true
+	pack.result = String(got.get("name", ""))
+
+
+func _bottom_options(item_id: String) -> Array:
+	match item_id:
+		"upgrade_random", "upgrade_choice":
+			return _owned_upgradable()
+		"gray_random", "gray_choice":
+			return _gray_pool()
+	return []
+
+
+func _buy_bottom(i: int) -> void:
+	var entry: Dictionary = bottom[i]
+	if entry.bought:
+		return
+	var item: Dictionary = entry.item
+	var options := _bottom_options(String(item.id))
+	if options.is_empty():
+		_say("Nothing to upgrade yet" if String(item.id).begins_with("upgrade") else "No gray power-ups left")
+		return
+	if String(item.id).ends_with("_choice"):
+		if Stats.currency < int(item.cost):
+			_say("Not enough $")
+			return
+		# Pay only once something is picked (see _picker_input()).
+		_picker = {"bottom_index": i, "options": options, "cursor": 0, "scroll": 0}
+		return
+	if not _pay(int(item.cost)):
+		return
+	var got: Dictionary = options[randi() % options.size()]
+	PlayerPowerUps.grant_for_run(got.get("id", ""))
+	entry.bought = true
+	entry.result = String(got.get("name", ""))
+
+
+func _picker_input(event: InputEvent) -> void:
+	var options: Array = _picker.options
+	if event.is_action_pressed("down"):
+		_picker.cursor = wrapi(int(_picker.cursor) + 1, 0, options.size())
+	elif event.is_action_pressed("up"):
+		_picker.cursor = wrapi(int(_picker.cursor) - 1, 0, options.size())
+	elif event.is_action_pressed("left") or event.is_action_pressed("ui_cancel"):
+		_picker = {}
+	elif MenuKeys.is_confirm(event):
+		var entry: Dictionary = bottom[int(_picker.bottom_index)]
+		var item: Dictionary = entry.item
+		if _pay(int(item.cost)):
+			var got: Dictionary = options[int(_picker.cursor)]
+			PlayerPowerUps.grant_for_run(got.get("id", ""))
+			entry.bought = true
+			entry.result = String(got.get("name", ""))
+		_picker = {}
 
 
 func _leave_shop() -> void:
 	set_process(false)
+	if is_paused:
+		_end_browse()
 	# Opened from the Test menu (a_test's shop test), not a run - go back.
 	if TestOptions.launched_from_test_menu and not GameProgress.is_active():
 		GameShell.change_scene("res://levels/test_menu.tscn")
@@ -115,69 +429,308 @@ func _leave_shop() -> void:
 	GameProgress.on_level_won()
 
 
-# ---------- Drawing ----------
+# ---------------------------------------------------------------------------
+# Drawing
+# ---------------------------------------------------------------------------
+
+func _pack_color(pack_type: String) -> Color:
+	if pack_type == "gray":
+		return PlayerPowerUps.GRAY_ACCENT_COLOR
+	return PlayerPowerUps.ENEMY_TYPE_ACCENT_COLORS.get(pack_type, PlayerPowerUps.DEFAULT_ACCENT_COLOR)
+
+
+func _pack_title(pack_type: String) -> String:
+	if pack_type == "gray":
+		return "GRAY"
+	return PlayerPowerUps.ENEMY_TYPE_TITLES.get(pack_type, pack_type.to_upper())
+
+
+func _selected(kind: String, index: int) -> bool:
+	if _cursor >= _slots.size():
+		return false
+	return _slots[_cursor].kind == kind and int(_slots[_cursor].index) == index
+
+
+func _pulse_border() -> Color:
+	return Color(GOLD, 0.6 + 0.4 * sin(pulse_time * 4.0))
+
+
+func _price_color(cost: int, bought: bool) -> Color:
+	if bought:
+		return SOLD
+	return GOLD if Stats.currency >= cost else TOO_POOR
+
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 1))
-
+	draw_rect(Rect2(Vector2.ZERO, size), BG, true)
 	for star in stars:
 		draw_circle(star, 1.0, Color(1, 1, 1, 0.5))
 
 	var font := ThemeDB.fallback_font
-
-	draw_string(font, Vector2(12, 22), "* SHOP *", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.85, 0.2))
-	draw_string(font, Vector2(12, 38), "$ %d" % Stats.currency, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.85, 0.9, 1.0))
+	draw_string(font, Vector2(MARGIN, 20), "* SHOP *", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, GOLD)
+	var money := "$ %d" % Stats.currency
+	var mw := font.get_string_size(money, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	draw_string(font, Vector2(size.x - MARGIN - mw, 20), money, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.85, 0.9, 1.0))
+	if _message != "":
+		var w := font.get_string_size(_message, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+		draw_string(font, Vector2((size.x - w) * 0.5, 20), _message, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, TOO_POOR)
 
 	if offered.is_empty():
-		draw_string(font, Vector2(MAP_WIDTH / 2.0 - 60, CARD_TOP + 30), "Nothing left to sell you!", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.8, 0.82, 0.9))
-	else:
-		for i in range(offered.size()):
-			_draw_card(i, font)
+		draw_string(font, Vector2(MARGIN + 10, HEADER_H + 40), "No power-ups left to sell you!", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, SUBTEXT)
 
-	_draw_leave_option(font)
+	# Packs column heading.
+	var px := _right_col_x()
+	draw_string(font, Vector2(px, HEADER_H + 14), "PACKS", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, SUBTEXT)
+
+	for slot in _slots:
+		match String(slot.kind):
+			"card":
+				_draw_card(int(slot.index), slot.rect, font)
+			"pack":
+				_draw_pack(int(slot.index), slot.rect, font)
+			"bottom":
+				_draw_bottom(int(slot.index), slot.rect, font)
+			"leave":
+				_draw_leave(slot.rect, font)
+
+	# What the highlighted pack / bottom item does.
+	if _picker.is_empty() and not is_paused and _cursor < _slots.size():
+		var slot: Dictionary = _slots[_cursor]
+		if slot.kind == "pack" or slot.kind == "bottom":
+			_draw_item_tip(slot, font)
+
+	var hint := "Left: your power-ups" if not is_paused else "Right / J / Esc: back to the shop"
+	draw_string(font, Vector2(MARGIN, size.y - 10), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, SUBTEXT)
+
+	if not _picker.is_empty():
+		_draw_picker(font)
 
 
-func _draw_card(index: int, font: Font) -> void:
+func _draw_card(index: int, rect: Rect2, font: Font) -> void:
 	var powerup: Dictionary = offered[index]
-	var total_width := offered.size() * CARD_WIDTH + (offered.size() - 1) * CARD_GAP
-	var start_x := (MAP_WIDTH - total_width) / 2.0
-	var x := start_x + index * (CARD_WIDTH + CARD_GAP)
-	var rect := Rect2(x, CARD_TOP, CARD_WIDTH, CARD_HEIGHT)
+	var pid: String = powerup.get("id", "")
+	var color := PlayerPowerUps.get_accent_color_for_powerup_id(pid)
+	var bought: bool = card_bought[index]
+	var selected := _selected("card", index)
 
-	var is_selected := cursor_row == 0 and index == cursor_index
-	var is_bought: bool = purchased[index]
-	var can_afford := Stats.currency >= ABILITY_COST
+	# Background tinted with the power-up's color, border in its color.
+	draw_rect(rect, BOX, true)
+	draw_rect(Rect2(rect.position, Vector2(rect.size.x, 14)), Color(color, 0.85), true)
+	draw_rect(rect, _pulse_border() if selected else Color(color, 0.9), false, 3.0 if selected else 2.0)
 
-	var border_color := Color(0.35, 0.37, 0.5, 0.6)
-	if is_bought:
-		border_color = Color(0.4, 0.85, 0.55, 0.9)
-	elif is_selected:
-		var pulse := 0.6 + 0.4 * sin(pulse_time * 4.0)
-		border_color = Color(1.0, 0.85, 0.35, pulse)
-	elif not can_afford:
-		border_color = Color(0.5, 0.3, 0.3, 0.6)
+	var x := rect.position.x + 5
+	var w := rect.size.x - 10
+	_draw_wrapped_text(font, String(powerup.get("name", "?")).to_upper(), x, rect.position.y + 26, w, 8, color)
+	_draw_wrapped_text(font, String(powerup.get("description", "")), x, rect.position.y + 50, w, 7, SUBTEXT)
 
-	draw_rect(rect, Color(0.06, 0.07, 0.15, 1.0), true)
-	draw_rect(rect, border_color, false, 3.0 if is_selected else 2.0)
-
-	var name_text: String = powerup.get("name", "?").to_upper()
-	var desc_text: String = powerup.get("description", "")
-	var text_color := Color(0.55, 0.85, 1.0) if not is_bought else Color(0.6, 0.9, 0.7)
-
-	_draw_wrapped_text(font, name_text, x + 6, CARD_TOP + 16, CARD_WIDTH - 12, 8, text_color)
-	_draw_wrapped_text(font, desc_text, x + 6, CARD_TOP + 40, CARD_WIDTH - 12, 7, Color(0.82, 0.84, 0.9))
-
-	# Leveled power-ups: show the level buying it gives you (see
-	# PlayerPowerUps "POWER-UP LEVELS").
 	if PlayerPowerUps.is_leveled(powerup):
-		var pid: String = powerup.get("id", "")
-		var shown_level: int = Stats.get_run_powerup_level(pid) + (0 if is_bought else 1)
+		var shown_level: int = Stats.get_run_powerup_level(pid) + (0 if bought else 1)
 		var badge := PlayerPowerUps.level_badge_text(shown_level, PlayerPowerUps.get_max_level(powerup))
-		draw_string(font, Vector2(x + 6, CARD_TOP + CARD_HEIGHT - 20), badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, PlayerPowerUps.level_color(shown_level))
+		draw_string(font, Vector2(x, rect.end.y - 18), badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, PlayerPowerUps.level_color(shown_level))
+	var status := "OWNED" if bought else "$ %d" % CARD_COST
+	draw_string(font, Vector2(x, rect.end.y - 6), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, _price_color(CARD_COST, bought))
 
-	var status_text := "OWNED" if is_bought else "%d G" % ABILITY_COST
-	var status_color := Color(0.4, 0.85, 0.55) if is_bought else (Color(1.0, 0.85, 0.35) if can_afford else Color(0.8, 0.4, 0.4))
-	draw_string(font, Vector2(x + 6, CARD_TOP + CARD_HEIGHT - 10), status_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, status_color)
+
+func _draw_pack(index: int, rect: Rect2, font: Font) -> void:
+	var pack: Dictionary = packs[index]
+	var color := _pack_color(String(pack.type))
+	var selected := _selected("pack", index)
+	var sq := Rect2(rect.position, Vector2(PACK_SIZE, PACK_SIZE))
+	draw_rect(sq, Color(color, 0.35) if pack.bought else color, true)
+	draw_rect(sq, _pulse_border() if selected else Color(1, 1, 1, 0.5), false, 3.0 if selected else 1.0)
+	if pack.bought:
+		draw_string(font, Vector2(sq.position.x + 4, sq.get_center().y + 3), "SOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOLD)
+	var tx := sq.end.x + 5
+	var tw := rect.end.x - tx
+	draw_string(font, Vector2(tx, rect.position.y + 10), _pack_title(String(pack.type)) + " PACK", HORIZONTAL_ALIGNMENT_LEFT, tw, 8, color)
+	draw_string(font, Vector2(tx, rect.position.y + 22), "Random power-up", HORIZONTAL_ALIGNMENT_LEFT, tw, 7, SUBTEXT)
+	draw_string(font, Vector2(tx, rect.position.y + 36), "BOUGHT" if pack.bought else "$ %d" % PACK_COST,
+		HORIZONTAL_ALIGNMENT_LEFT, tw, 8, _price_color(PACK_COST, pack.bought))
+	if pack.bought and pack.result != "":
+		_draw_wrapped_text(font, "Got: " + String(pack.result), rect.position.x, rect.end.y + 10, rect.size.x, 7, color)
+
+
+func _draw_bottom(index: int, rect: Rect2, font: Font) -> void:
+	"""A simple shape per item (description pops up when highlighted -
+	_draw_item_tip()): Random Upgrade = up arrow, Chosen Upgrade = up arrow
+	in a ring, Gray Booster = gray circle, Gray Pick = gray diamond."""
+	var entry: Dictionary = bottom[index]
+	var item: Dictionary = entry.item
+	var color := _bottom_color(String(item.id))
+	if entry.bought:
+		color = Color(color, 0.35)
+	var selected := _selected("bottom", index)
+	var c := Vector2(rect.get_center().x, rect.position.y + SHAPE_SIZE * 0.5 + 2.0)
+	var r := SHAPE_SIZE * 0.5
+	if selected:
+		draw_arc(c, r + 4.0, 0.0, TAU, 32, _pulse_border(), 2.0)
+	match String(item.id):
+		"upgrade_random":
+			_draw_up_arrow(c, r, color)
+		"upgrade_choice":
+			draw_arc(c, r, 0.0, TAU, 32, color, 2.0)
+			_draw_up_arrow(c, r * 0.7, color)
+		"gray_random":
+			draw_circle(c, r, color)
+		"gray_choice":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), color)
+	if entry.bought:
+		draw_string(font, c + Vector2(-11, 3), "SOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, SOLD)
+	var name_text := String(item.name).to_upper()
+	var nw := font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 7).x
+	draw_string(font, Vector2(rect.get_center().x - nw * 0.5, rect.position.y + SHAPE_SIZE + 13), name_text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 7, GOLD if selected else TEXT)
+	var price := "BOUGHT" if entry.bought else "$ %d" % int(item.cost)
+	var pw := font.get_string_size(price, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+	draw_string(font, Vector2(rect.get_center().x - pw * 0.5, rect.end.y), price, HORIZONTAL_ALIGNMENT_LEFT, -1, 8,
+		_price_color(int(item.cost), entry.bought))
+
+
+func _bottom_color(item_id: String) -> Color:
+	return PlayerPowerUps.GRAY_ACCENT_COLOR if item_id.begins_with("gray") else Color(0.55, 0.85, 1.0)
+
+
+func _draw_up_arrow(c: Vector2, r: float, color: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.8, 0), c + Vector2(-r * 0.8, 0)]), color)
+	draw_rect(Rect2(c + Vector2(-r * 0.3, 0), Vector2(r * 0.6, r * 0.8)), color, true)
+
+
+func _draw_item_tip(slot: Dictionary, font: Font) -> void:
+	"""Box describing the highlighted pack / bottom item, next to it."""
+	var title := ""
+	var body := ""
+	var color := TEXT
+	var index := int(slot.index)
+	if slot.kind == "pack":
+		var pack: Dictionary = packs[index]
+		color = _pack_color(String(pack.type))
+		title = _pack_title(String(pack.type)) + " PACK - $ %d" % PACK_COST
+		body = "Gives a random %s power-up you can get right now (new, or +1 level if you already have it)." % _pack_title(String(pack.type)).to_lower()
+		if pack.bought:
+			body = "Got: " + String(pack.result)
+	else:
+		var entry: Dictionary = bottom[index]
+		var item: Dictionary = entry.item
+		color = _bottom_color(String(item.id))
+		title = String(item.name).to_upper() + " - $ %d" % int(item.cost)
+		body = String(item.description)
+		if entry.bought:
+			body = "Got: " + String(entry.result)
+	var lines := _wrap_lines(font, body, TIP_W - 12, 7)
+	var h := 22.0 + lines.size() * 10.0
+	var anchor: Rect2 = slot.rect
+	# Packs (right column): to the left of the pack. Bottom items: above.
+	var pos: Vector2
+	if slot.kind == "pack":
+		pos = Vector2(anchor.position.x - TIP_W - 6.0, anchor.position.y)
+	else:
+		pos = Vector2(anchor.get_center().x - TIP_W * 0.5, anchor.position.y - h - 6.0)
+	pos.x = clampf(pos.x, 2.0, size.x - TIP_W - 2.0)
+	pos.y = clampf(pos.y, 2.0, size.y - h - 2.0)
+	var box := Rect2(pos, Vector2(TIP_W, h))
+	draw_rect(box, Color(0.03, 0.03, 0.08, 0.97), true)
+	draw_rect(Rect2(box.position, Vector2(TIP_W, 3)), color, true)
+	draw_rect(box, Color(color, 0.9), false, 1.0)
+	draw_string(font, pos + Vector2(6, 15), title, HORIZONTAL_ALIGNMENT_LEFT, TIP_W - 12, 8, color)
+	for i in lines.size():
+		draw_string(font, pos + Vector2(6, 27 + i * 10.0), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 7, TEXT)
+
+
+func _wrap_lines(font: Font, text: String, max_width: float, font_size: int) -> Array:
+	var out: Array = []
+	var line := ""
+	for word in text.split(" "):
+		var candidate := line + (" " if line != "" else "") + word
+		if font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > max_width and line != "":
+			out.append(line)
+			line = word
+		else:
+			line = candidate
+	if line != "":
+		out.append(line)
+	return out
+
+
+func _draw_leave(rect: Rect2, font: Font) -> void:
+	var selected := _selected("leave", 0)
+	draw_rect(rect, Color(0.18, 0.15, 0.05, 1.0) if selected else BOX, true)
+	draw_rect(rect, _pulse_border() if selected else Color(0.5, 0.52, 0.62, 0.9), false, 3.0 if selected else 2.0)
+	var label := "> LEAVE SHOP <" if selected else "LEAVE SHOP"
+	var ts: Vector2 = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
+	draw_string(font, Vector2(rect.position.x + (rect.size.x - ts.x) * 0.5, rect.get_center().y + ts.y * 0.35),
+		label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, GOLD if selected else TEXT)
+
+
+const PICKER_ROWS := 10
+const PICKER_ROW_H := 14.0
+
+func _draw_picker(font: Font) -> void:
+	"""The choice list for "Chosen Upgrade" / "Gray Pick"."""
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6), true)
+	var options: Array = _picker.options
+	var entry: Dictionary = bottom[int(_picker.bottom_index)]
+	var item: Dictionary = entry.item
+	var w := minf(size.x - 40.0, 260.0)
+	var rows := mini(options.size(), PICKER_ROWS)
+	# Description of the highlighted power-up (and what its next level gives).
+	var hp: Dictionary = options[clampi(int(_picker.cursor), 0, options.size() - 1)]
+	var desc := String(hp.get("description", ""))
+	var next_summary := _next_level_summary(hp)
+	if next_summary != "":
+		desc += "  Next: " + next_summary
+	var desc_lines := _wrap_lines(font, desc, w - 16, 7)
+	var desc_h := 8.0 + desc_lines.size() * 10.0
+	var h := 40.0 + rows * PICKER_ROW_H + desc_h
+	var box := Rect2((size.x - w) * 0.5, (size.y - h) * 0.5, w, h)
+	draw_rect(box, BOX, true)
+	draw_rect(box, GOLD, false, 2.0)
+	draw_string(font, box.position + Vector2(8, 14), "%s - $ %d" % [String(item.name).to_upper(), int(item.cost)],
+		HORIZONTAL_ALIGNMENT_LEFT, w - 16, 9, GOLD)
+	draw_string(font, box.position + Vector2(8, h - 6), "J/Space: pick    Left/Esc: cancel",
+		HORIZONTAL_ALIGNMENT_LEFT, w - 16, 7, SUBTEXT)
+	# Description area, under the list.
+	var dy := box.position.y + 22.0 + rows * PICKER_ROW_H + 2.0
+	draw_line(Vector2(box.position.x + 6, dy), Vector2(box.end.x - 6, dy), Color(GOLD, 0.3), 1.0)
+	for i in desc_lines.size():
+		draw_string(font, Vector2(box.position.x + 8, dy + 11.0 + i * 10.0), desc_lines[i],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 7, TEXT)
+
+	# Keep the highlighted row in view.
+	var cur := int(_picker.cursor)
+	var scroll := int(_picker.scroll)
+	if cur < scroll:
+		scroll = cur
+	elif cur >= scroll + rows:
+		scroll = cur - rows + 1
+	_picker.scroll = scroll
+
+	for r in rows:
+		var i := scroll + r
+		if i >= options.size():
+			break
+		var p: Dictionary = options[i]
+		var pid: String = p.get("id", "")
+		var y := box.position.y + 22.0 + r * PICKER_ROW_H
+		var row := Rect2(box.position.x + 4, y, w - 8, PICKER_ROW_H - 2)
+		if i == cur:
+			draw_rect(row, Color(GOLD, 0.2), true)
+		var color := PlayerPowerUps.get_accent_color_for_powerup_id(pid)
+		draw_rect(Rect2(row.position + Vector2(3, 3), Vector2(6, 6)), color, true)
+		draw_string(font, row.position + Vector2(13, 9), String(p.get("name", "?")), HORIZONTAL_ALIGNMENT_LEFT, w - 70, 8,
+			GOLD if i == cur else TEXT)
+		var lv: int = Stats.get_run_powerup_level(pid)
+		var to_text := "Lv %d -> %d" % [lv, lv + 1] if lv > 0 else "New"
+		draw_string(font, Vector2(row.end.x - 52, row.position.y + 9), to_text, HORIZONTAL_ALIGNMENT_LEFT, 50, 7,
+			PlayerPowerUps.level_color(lv + 1))
+
+
+func _next_level_summary(powerup: Dictionary) -> String:
+	"""The "summary" of the level buying this would give, if it has levels."""
+	var levels: Array = powerup.get("levels", [])
+	var lv: int = Stats.get_run_powerup_level(String(powerup.get("id", "")))
+	if lv < levels.size():
+		return String((levels[lv] as Dictionary).get("summary", ""))
+	return ""
 
 
 func _draw_wrapped_text(font: Font, text: String, x: float, y: float, max_width: float, font_size: int, color: Color) -> void:
@@ -198,35 +751,3 @@ func _draw_wrapped_text(font: Font, text: String, x: float, y: float, max_width:
 			line = candidate
 	if line != "":
 		draw_string(font, Vector2(x, line_y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
-
-
-func _draw_leave_option(font: Font) -> void:
-	"""Drawn as an actual button (filled rect + border), separate from the
-	card row below/above it - reached with Down from the cards (or Up to go
-	back), and activated with the "start" action same as a card purchase."""
-	var button_width := 118.0
-	var button_height := 24.0
-	var x := (MAP_WIDTH - button_width) / 2.0
-	var y := CARD_TOP + CARD_HEIGHT + 24.0
-	var rect := Rect2(x, y, button_width, button_height)
-
-	var is_selected := cursor_row == 1
-
-	var bg_color := Color(0.06, 0.07, 0.15, 1.0)
-	var border_color := Color(0.5, 0.52, 0.62, 0.9)
-	var text_color := Color(0.85, 0.87, 0.95, 1.0)
-	var label := "LEAVE SHOP"
-
-	if is_selected:
-		var pulse := 0.6 + 0.4 * sin(pulse_time * 4.0)
-		bg_color = Color(0.18, 0.15, 0.05, 1.0)
-		border_color = Color(1.0, 0.85, 0.35, pulse)
-		text_color = Color(1.0, 0.85, 0.35, 1.0)
-		label = "> LEAVE SHOP <"
-
-	draw_rect(rect, bg_color, true)
-	draw_rect(rect, border_color, false, 3.0 if is_selected else 2.0)
-
-	var font_size := 9
-	var text_size: Vector2 = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	draw_string(font, Vector2(x + (button_width - text_size.x) / 2.0, y + button_height / 2.0 + text_size.y * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color)
