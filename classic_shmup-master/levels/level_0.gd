@@ -68,6 +68,16 @@ func _wave_boss() -> void:
 
 # --- Everything on, no dialogue, no missions ---
 
+## Unlike the tutorial, running out of health here is a game over.
+func _prevents_death() -> bool:
+	return false
+
+
+## Unlike the tutorial, this level has missions.
+func has_missions() -> bool:
+	return true
+
+
 func _set_abilities(_can_shoot: bool, _can_jump: bool, _can_absorb: bool) -> void:
 	if player:
 		player.shoot_enabled = true

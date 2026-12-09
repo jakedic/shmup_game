@@ -214,7 +214,9 @@ static func on_bubble_bounce(pos: Vector2) -> void:
 # ===== Meticulous Mending =====
 
 static func heal_after_level(player: Node) -> void:
-	var pct: float = float(Stats.get_stat("seed", "level_heal_pct"))
+	"""Meticulous Mending (white) plus the Field Repairs permanent upgrade
+	(upgrades.gd) - their percentages add up."""
+	var pct: float = float(Stats.get_stat("seed", "level_heal_pct")) + load("res://upgrades.gd").level_heal_fraction()
 	if pct <= 0.0 or not (player is Player) or not player.is_alive:
 		return
 	var amount := PlayerPowerUps.whole_damage("level_heal", float(player.max_shield) * pct)

@@ -5,6 +5,7 @@ const TestOptions := preload("res://test_options.gd")   # Test menu switches (se
 const TEST_POWERUP_PICKER_SCRIPT := preload("res://test_powerup_picker.gd")
 const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrows + J/Space/Enter
 const PAUSE_MENU_KEYS_SCRIPT := preload("res://pause_menu_keys.gd")
+const Missions := preload("res://levels/missions.gd")   # this level's missions (see MISSIONS below)
 
 # How many choices the end-of-level popup offers at once (see
 # _offer_run_powerup_choice()). If the player earned at least this many
@@ -49,7 +50,7 @@ const MAX_POWERUP_CHOICES := 3
 # on_ability_gained_multiplier() / on_ability_shot_out_multiplier() /
 # on_absorb_miss_multiplier() below. Callers outside the level reach
 # these through GameShell's forwarding helpers.
-const MULTIPLIER_POINTS_PER_LEVEL := 5.0
+const MULTIPLIER_POINTS_PER_LEVEL := 5.0   # on the run's first level - see multiplier_points_per_level()
 const POINTS_PER_DAMAGE := 1.0
 const POINTS_PER_KILL := 1.0
 const POINTS_PER_BUBBLE_BOUNCE := 2.0
@@ -163,6 +164,7 @@ func _ready():
 	# of only snapping into place once the popup timer fires.
 	if player and player.has_method("start"):
 		player.start()
+		_apply_carried_health()
 
 	add_child(_next_wave_timer)
 	_next_wave_timer.one_shot = true
@@ -196,7 +198,7 @@ func _stop_multiplier_decay() -> void:
 
 func add_multiplier_points(points: float) -> void:
 	"""Add multiplier points (see the constants at the top). Every
-	MULTIPLIER_POINTS_PER_LEVEL bumps the multiplier up one, extra carries
+	multiplier_points_per_level() bumps the multiplier up one, extra carries
 	over. Any gain restarts the decay timer (and stops a drain)."""
 	if points <= 0.0 or not playing:
 		return
@@ -215,6 +217,7 @@ func on_bubble_bounce_score(play_pos: Vector2) -> void:
 	if gained <= 0:
 		return
 	score += gained
+	_on_mission_score()
 	if not GameShell.score_dust_from(play_pos, gained, score, BUBBLE_BOUNCE_DUST_MOTES):
 		ui.update_score(score)
 
@@ -224,8 +227,8 @@ func on_bubble_shot_pop_multiplier() -> void:
 func _apply_multiplier_points(points: float) -> void:
 	multiplier_points += points
 	var cap := _max_multiplier()
-	while multiplier_points >= MULTIPLIER_POINTS_PER_LEVEL and score_multiplier < cap:
-		multiplier_points -= MULTIPLIER_POINTS_PER_LEVEL
+	while multiplier_points >= multiplier_points_per_level() and score_multiplier < cap:
+		multiplier_points -= multiplier_points_per_level()
 		score_multiplier += 1
 	if score_multiplier >= cap:
 		multiplier_points = 0.0
@@ -235,13 +238,13 @@ func _max_multiplier() -> int:
 
 func _points_above_base_max() -> float:
 	"""Points earned above the normal 4x cap (0 if below it)."""
-	var base_total: float = (MAX_SCORE_MULTIPLIER - 1) * MULTIPLIER_POINTS_PER_LEVEL
+	var base_total: float = (MAX_SCORE_MULTIPLIER - 1) * multiplier_points_per_level()
 	return max(_total_multiplier_points() - base_total, 0.0)
 
 func _total_multiplier_points() -> float:
 	"""Points represented by the current multiplier + progress, counting
 	from 1x / 0 (e.g. 3x with 4/10 = 24)."""
-	return (score_multiplier - 1) * MULTIPLIER_POINTS_PER_LEVEL + multiplier_points
+	return (score_multiplier - 1) * multiplier_points_per_level() + multiplier_points
 
 func _set_total_multiplier_points(total: float) -> void:
 	"""Set multiplier + progress from a running total (floored at 1x / 0)."""
@@ -279,7 +282,7 @@ func on_golden_multiplier() -> void:
 	higher (e.g. transformed and climbing toward 8x) nothing changes."""
 	if not playing:
 		return
-	var target: float = (MAX_SCORE_MULTIPLIER - 1) * MULTIPLIER_POINTS_PER_LEVEL
+	var target: float = (MAX_SCORE_MULTIPLIER - 1) * multiplier_points_per_level()
 	if _total_multiplier_points() < target:
 		_set_total_multiplier_points(target)
 	start_score_multipliplier_timer()
@@ -366,6 +369,7 @@ func _on_enemy_died(value):
 	var gained: int = PlayerPowerUps.whole_damage("kill_score",
 		float(value * score_multiplier) * float(Stats.get_stat("player", "kill_score_mult")))
 	score += gained
+	_on_mission_score()
 	# Sparkly dust flies from the enemy to the HUD score and the displayed
 	# score climbs as it lands (GameShell / score_dust.gd). `score` itself is
 	# already final here. Falls back to a plain update if there's no HUD.
@@ -1041,9 +1045,16 @@ func wave_cleared(wave_number):
 
 # Virtual method - override for custom level progression
 func change_levels():
+	# "Complete the level" missions (checked before any healing, so the
+	# health missions see the health you actually finished on).
+	mission_progress(Missions.COMPLETE_LEVEL)
+	_complete_health_missions()
 	# Meticulous Mending (white): heal a share of max health on clearing a level.
 	load("res://player/player_seed_powers.gd").heal_after_level(player)
 	if GameProgress.is_active():
+		# Health carries over to the run's next level (applied in new_game()).
+		if player and player.max_shield > 0:
+			GameProgress.run_health_fraction = clampf(float(player.shield) / float(player.max_shield), 0.0, 1.0)
 		# Launched from the overworld - award shop currency equal to this
 		# level's final score (see stats.gd's currency section / the
 		# overworld shop in levels/shop.gd), then offer a choice of power-ups
@@ -1177,9 +1188,11 @@ func new_game():
 	# stats.gd's level_modifiers tier) - clear them out here so a fresh
 	# level/run always starts with none carried over from before.
 	Stats.clear_level_modifiers()
+	_start_missions()
 
 	if player and player.has_method("start"):
 		player.start()
+		_apply_carried_health()   # health from the run's last level
 	
 	# playing goes true BEFORE the first wave runs so a timed first wave can
 	# start its next-wave timer (see _run_wave()).
@@ -1188,12 +1201,136 @@ func new_game():
 	game_started()  # Optional callback
 	_refresh_multiplier_ui()   # shows 4x straight away with "Always 4x multiplier"
 
+# ===== MISSIONS =====
+# Every level except the tutorial gives the player missions (levels/missions.gd),
+# shown at the top of the right side panel (mission_panel.gd). Each one
+# completed earns a medal right away (GameProgress.add_medals()), kept across
+# runs until New Game - so medals from missions done before dying still count.
+
+var missions: Array = []   # this play's missions: levels/missions.gd dicts + progress/done
+
+
+## Override to return false for a level with no missions (the tutorial).
+func has_missions() -> bool:
+	return true
+
+
+func _start_missions() -> void:
+	missions = []
+	if not has_missions():
+		GameShell.clear_missions()
+		return
+	missions = Missions.pick_for_level()
+	if not Stats.powerup_collected.is_connected(_on_mission_powerup_collected):
+		Stats.powerup_collected.connect(_on_mission_powerup_collected)
+	_refresh_missions()
+
+
+func _refresh_missions() -> void:
+	if not missions.is_empty():
+		GameShell.set_missions(missions, GameProgress.medals)
+
+
+func mission_progress(mission_id: String, amount: int = 1) -> void:
+	"""Something a mission counts just happened (`amount` times). Completing
+	a mission awards its medal right away."""
+	var changed := false
+	for m in missions:
+		if m.id != mission_id or m.done:
+			continue
+		m.progress = int(m.progress) + amount
+		changed = true
+		if int(m.progress) >= int(m.goal):
+			m.done = true
+			GameProgress.add_medals(1)
+	if changed:
+		_refresh_missions()
+
+
+func mission_set_progress(mission_id: String, value: int) -> void:
+	"""Like mission_progress(), but sets the progress to `value` (missions
+	that track a running total, like the level's score)."""
+	var changed := false
+	for m in missions:
+		if m.id != mission_id or m.done:
+			continue
+		var v := mini(value, int(m.goal))
+		if v != int(m.progress):
+			m.progress = v
+			changed = true
+		if v >= int(m.goal):
+			m.done = true
+			GameProgress.add_medals(1)
+	if changed:
+		_refresh_missions()
+
+
+func _on_mission_score() -> void:
+	mission_set_progress(Missions.SCORE, int(score))
+
+
+func _complete_health_missions() -> void:
+	"""Level cleared: "...with more than X% of your health" missions."""
+	if not player or player.max_shield <= 0:
+		return
+	var frac := float(player.shield) / float(player.max_shield)
+	var changed := false
+	for m in missions:
+		if m.id == Missions.COMPLETE_HEALTH and not m.done and frac > float(m.get("min_health", 0.0)):
+			m.progress = 1
+			m.done = true
+			GameProgress.add_medals(1)
+			changed = true
+	if changed:
+		_refresh_missions()
+
+
+func _on_mission_powerup_collected(_powerup_id: String) -> void:
+	if playing:
+		mission_progress(Missions.COLLECT_POWERUPS)
+
+
+## Called from BaseEnemy.die() for every kill in this level.
+func mission_on_enemy_killed(_enemy: Node, context: Dictionary) -> void:
+	if not playing:
+		return
+	# Any kill while the ship is in a transformation (yellow, gray, hive...).
+	if player and player.current_form != "default":
+		mission_progress(Missions.TRANSFORMED_KILLS)
+	var source: String = String(context.get("source", ""))
+	if Missions.BUBBLE_POP_SOURCES.has(source):
+		mission_progress(Missions.BUBBLE_POP_KILLS)
+	elif Missions.CHARGED_SOURCES.has(source):
+		mission_progress(Missions.CHARGED_KILLS)
+	elif Missions.JUMP_SOURCES.has(source):
+		mission_progress(Missions.JUMP_KILLS)
+
+
+func multiplier_points_per_level() -> float:
+	"""Points needed to go up one multiplier step. MULTIPLIER_POINTS_PER_LEVEL
+	on the run's first level, +1 for every level already played this run
+	(shops don't count), so the multiplier gets harder to build as the run
+	goes on. Outside a run (Test menu, tutorial replay) it's the base."""
+	return MULTIPLIER_POINTS_PER_LEVEL + GameProgress.levels_completed_in_run()
+
+
+func _apply_carried_health() -> void:
+	"""In a run, start this level with the health the player finished the
+	last one on (as a % of max health - see GameProgress.run_health_fraction).
+	Never below 1. The run's first level, and any level played outside a run
+	(Test menu, tutorial replay), start at full health as before."""
+	if not GameProgress.is_active() or GameProgress.run_health_fraction < 0.0:
+		return
+	if not player or player.max_shield <= 0:
+		return
+	player.shield = maxi(int(round(GameProgress.run_health_fraction * player.max_shield)), 1)
+
 # Virtual method - called when a new game starts
 func game_started():
 	# Child classes can override for level-specific startup logic
 	ui.update_score_multiplier(1)
 	if ui.has_method("update_multiplier_progress"):
-		ui.update_multiplier_progress(multiplier_points, MULTIPLIER_POINTS_PER_LEVEL, false)
+		ui.update_multiplier_progress(multiplier_points, multiplier_points_per_level(), false)
 	pass
 
 func _on_start_pressed():
@@ -1354,6 +1491,6 @@ func _refresh_multiplier_ui() -> void:
 	_apply_multiplier_floor()
 	ui.update_score_multiplier(score_multiplier)
 	if ui.has_method("update_multiplier_progress"):
-		ui.update_multiplier_progress(multiplier_points, MULTIPLIER_POINTS_PER_LEVEL, score_multiplier >= _max_multiplier())
+		ui.update_multiplier_progress(multiplier_points, multiplier_points_per_level(), score_multiplier >= _max_multiplier())
 	if player and player.has_method("update_multiplier"):
 		player.update_multiplier(score_multiplier)

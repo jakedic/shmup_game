@@ -137,6 +137,12 @@ var default_stats: Dictionary = {
 		# Sequential Shot (white, white_sequential_shot): this many extra main
 		# shots follow right behind each normal shot.
 		"sequential_shots": 0,
+		# Mixed power-ups (PlayerPowerUps.CROSS_POWERUPS): when an enemy gets
+		# one of the two statuses, it also gets the other (BaseEnemy.
+		# apply_status_effect()).
+		"link_pollen_sticky": false,
+		"link_pollen_seed": false,
+		"link_sticky_seed": false,
 	},
 	"bullet": {
 		"speed": 250.0,
@@ -425,9 +431,11 @@ func get_powerup_level(powerup_id: String) -> int:
 	return mini(total, PlayerPowerUps.get_max_level_for_id(powerup_id))
 
 
-func add_leveled_powerup(powerup_id: String, for_run: bool) -> void:
-	"""Raise a leveled power-up by one level - for the rest of the run
-	(for_run = true) or just this level. Use PlayerPowerUps.grant_for_run()
+func add_leveled_powerup(powerup_id: String, for_run: bool, amount: int = 1) -> void:
+	"""Raise a leveled power-up by `amount` levels (normally 1; 2 for a Lucky
+	Fusion upgrade roll) - for the rest of the run (for_run = true) or just
+	this level. Still only one pickup (one info screen, one count toward
+	missions) however many levels it gives. Use PlayerPowerUps.grant_for_run()
 	/ grant_for_level() rather than calling this directly.
 
 	A this-level pickup also logs the id in collected_powerups (so it's
@@ -436,11 +444,12 @@ func add_leveled_powerup(powerup_id: String, for_run: bool) -> void:
 	still sees "MAX"."""
 	var max_level := PlayerPowerUps.get_max_level_for_id(powerup_id)
 	if for_run:
-		leveled_run_levels[powerup_id] = mini(int(leveled_run_levels.get(powerup_id, 0)) + 1, max_level)
+		leveled_run_levels[powerup_id] = mini(int(leveled_run_levels.get(powerup_id, 0)) + amount, max_level)
 		chosen_run_powerups.append(powerup_id)
 	else:
-		if get_powerup_level(powerup_id) < max_level:
-			leveled_level_levels[powerup_id] = int(leveled_level_levels.get(powerup_id, 0)) + 1
+		var room := max_level - get_powerup_level(powerup_id)
+		if room > 0:
+			leveled_level_levels[powerup_id] = int(leveled_level_levels.get(powerup_id, 0)) + mini(amount, room)
 			collected_powerups.append(powerup_id)
 	recompute_all()
 	powerup_levels_changed.emit()

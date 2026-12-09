@@ -3,10 +3,11 @@
 # Scratch level for small, one-off tests. (The full tutorial practice run that
 # used to live here moved to levels/level_0.gd on 2026-11-06.)
 #
-# CURRENT TEST: an endless stream of hive squads (enemies/hive_squad.gd - two
-# hives that merge, shake and fire an 8-way honey wall volley). As soon as one
-# squad is gone (killed or off the bottom), the next comes in from the top
-# center, forever - the level never ends; quit from the pause menu.
+# CURRENT TEST: the shop. Picking a_test in the Test menu goes straight to
+# the shop screen (levels/shop.tscn) with SHOP_TEST_CURRENCY to spend;
+# "Leave Shop" goes back to the Test menu. To go back to a wave test, set
+# SHOP_TEST to false - _ready() then runs _test_wave() as before (currently
+# the endless hive squads).
 #
 # Tests run here so far:
 #   3b  Bubbles (absorb the 3 green bubbles)          - done 2026-11-06
@@ -14,7 +15,8 @@
 #   5b  Using Bubbles: Jump (armored mediums)
 #   Rainbow astroid boss                              - done 2026-11-24
 #   Two animated hives (performance check)            - done 2026-12-06
-#   Endless hive squads                               - CURRENT (2026-12-07)
+#   Endless hive squads                               - done 2026-12-07
+#   Shop screen (5000 to spend)                       - CURRENT (2026-12-08)
 #
 # To go back to testing a tutorial wave, point _test_wave() at it again
 # (e.g. `await _wave_5b()`).
@@ -27,7 +29,18 @@ const BOSS_RAINBOW_ASTROID := preload("res://enemies/boss_rainbow_astroid.tscn")
 const START_TRANSFORMED := true
 
 
+# Shop test: skip the level and open the shop with this much to spend.
+const SHOP_TEST := true
+const SHOP_TEST_CURRENCY := 5000
+const SHOP_SCENE := "res://levels/shop.tscn"
+
+
 func _ready() -> void:
+	if SHOP_TEST:
+		Stats.clear_currency()
+		Stats.add_currency(SHOP_TEST_CURRENCY)
+		GameShell.change_scene.call_deferred(SHOP_SCENE)
+		return
 	super._ready()   # TutorialLevel sets up the full wave list + challenge hooks...
 	waves = [_test_wave]   # ...then swap in just this test
 	max_waves = waves.size()
@@ -56,3 +69,13 @@ func _start_in_gray_form() -> void:
 	player.current_form = 'gray'
 	player.transform_gray()
 	GameShell.multiplier_on_ability_gained()
+
+
+## Unlike the tutorial, running out of health here is a game over.
+func _prevents_death() -> bool:
+	return false
+
+
+## Unlike the tutorial, this level has missions.
+func has_missions() -> bool:
+	return true

@@ -628,6 +628,50 @@ const SEED_SOURCE_POWERUP_IDS: Array[String] = [
 	"white_seed_carrier",
 ]
 
+## ===== MIXED (cross-status) POWER-UPS =====
+## One for each pair of the yellow / orange / white statuses: whenever an
+## enemy gets either status, it gets the other one too (BaseEnemy.
+## apply_status_effect() - Stats "player"/"link_*").
+##
+## Only offered when two bubbles of BOTH types combine (e.g. a yellow and an
+## orange bubble - "pair" below), and only once the player owns a power-up
+## that causes either status (see _cross_eligible()). Then it joins that
+## fusion's pool and is as likely as any other power-up in it. One level only
+## - can't be upgraded. Not sold in the shop.
+const CROSS_POWERUPS: Array[Dictionary] = [
+	{
+		"id": "cross_pollen_sticky",
+		"pair": ["yellow", "hive"],
+		"statuses": ["pollinated", "sticky"],
+		"name": "Honeyed Pollen",
+		"description": "Pollinated enemies also become sticky, and sticky enemies also become pollinated.",
+		"levels": [
+			{"summary": "Pollinated <-> sticky", "stats": {"player": {"link_pollen_sticky": {"op": "set", "value": true}}}},
+		],
+	},
+	{
+		"id": "cross_pollen_seed",
+		"pair": ["yellow", "flower"],
+		"statuses": ["pollinated", "seeded"],
+		"name": "Seeded Pollen",
+		"description": "Pollinated enemies also become seeded, and seeded enemies also become pollinated.",
+		"levels": [
+			{"summary": "Pollinated <-> seeded", "stats": {"player": {"link_pollen_seed": {"op": "set", "value": true}}}},
+		],
+	},
+	{
+		"id": "cross_sticky_seed",
+		"pair": ["hive", "flower"],
+		"statuses": ["sticky", "seeded"],
+		"name": "Sticky Roots",
+		"description": "Sticky enemies also become seeded, and seeded enemies also become sticky.",
+		"levels": [
+			{"summary": "Sticky <-> seeded", "stats": {"player": {"link_sticky_seed": {"op": "set", "value": true}}}},
+		],
+	},
+]
+const CROSS_ACCENT_COLOR := Color(0.85, 0.75, 1.0)
+
 # enemy_type (as returned by e.g. YellowEnemy.get_enemy_type()) -> pool of
 # power-ups that type's power bubbles can grant. Add more enemy types here
 # (e.g. "red") once their power-ups are designed.
@@ -979,6 +1023,7 @@ static func get_powerup_pages() -> Array:
 			"color": ENEMY_TYPE_ACCENT_COLORS.get(enemy_type, DEFAULT_ACCENT_COLOR),
 			"powerups": POWERUPS_BY_ENEMY_TYPE[enemy_type],
 		})
+	pages.append({"title": "MIXED", "color": CROSS_ACCENT_COLOR, "powerups": CROSS_POWERUPS})
 	return pages
 
 
@@ -994,6 +1039,7 @@ static func get_every_powerup() -> Array:
 	for enemy_type in POWERUPS_BY_ENEMY_TYPE:
 		all.append_array(POWERUPS_BY_ENEMY_TYPE[enemy_type])
 	all.append_array(GRAY_POWERUPS)
+	all.append_array(CROSS_POWERUPS)
 	return all
 
 
@@ -1027,7 +1073,41 @@ static func _player_has_pollination_source() -> bool:
 	return false
 
 
-static func apply_random_powerup(player: Player, enemy_type: String) -> Dictionary:
+static func _owns_status_source(status_name: String) -> bool:
+	match status_name:
+		"pollinated":
+			return _player_has_pollination_source()
+		"sticky":
+			return _player_owns_any(STICKY_SOURCE_POWERUP_IDS)
+		"seeded":
+			return _player_owns_any(SEED_SOURCE_POWERUP_IDS)
+	return false
+
+
+static func _cross_eligible(powerup: Dictionary) -> bool:
+	"""A mixed power-up needs a power-up that causes either of its statuses."""
+	for status_name in powerup.get("statuses", []):
+		if _owns_status_source(String(status_name)):
+			return true
+	return false
+
+
+static func get_available_cross_powerups(combined_types: Array) -> Array:
+	"""Mixed power-ups a fusion of `combined_types` can give right now: both
+	of the power-up's types are in the fusion, the player owns a source of
+	either status, and they don't already have it."""
+	var out: Array = []
+	for powerup: Dictionary in CROSS_POWERUPS:
+		var pair: Array = powerup.get("pair", [])
+		if pair.size() != 2 or not combined_types.has(pair[0]) or not combined_types.has(pair[1]):
+			continue
+		if not _cross_eligible(powerup) or is_maxed(powerup.get("id", "")):
+			continue
+		out.append(powerup)
+	return out
+
+
+static func apply_random_powerup(player: Player, enemy_type: String, combined_types: Array = []) -> Dictionary:
 	"""Pick a random power-up from enemy_type's pool (filtered to ones the
 	player is currently eligible for) and apply it to the player via
 	Stats.add_powerup() (persists for the rest of the level). Returns the
@@ -1037,16 +1117,19 @@ static func apply_random_powerup(player: Player, enemy_type: String) -> Dictiona
 	if fusion_powerup_override_id != "":
 		var forced := get_powerup_by_id(fusion_powerup_override_id)
 		if not forced.is_empty():
-			grant_for_level(forced.get("id", ""))
+			grant_for_level(forced.get("id", ""), fusion_levels())
 			return forced
 		push_warning("fusion_powerup_override_id '%s' isn't a real power-up id - falling back to random" % fusion_powerup_override_id)
 
 	var pool: Array = get_available_powerups_for_enemy_type(enemy_type)
+	# Mixed power-ups for the combination (e.g. yellow + orange), each as
+	# likely as any other entry.
+	pool.append_array(get_available_cross_powerups(combined_types))
 	if pool.is_empty():
 		return {}
 
 	var powerup: Dictionary = pool[randi() % pool.size()]
-	grant_for_level(powerup.get("id", ""))
+	grant_for_level(powerup.get("id", ""), fusion_levels())
 	return powerup
 
 
@@ -1062,6 +1145,9 @@ static func get_powerup_by_id(powerup_id: String) -> Dictionary:
 			if powerup.get("id", "") == powerup_id:
 				return powerup
 	for powerup: Dictionary in GRAY_POWERUPS:
+		if powerup.get("id", "") == powerup_id:
+			return powerup
+	for powerup: Dictionary in CROSS_POWERUPS:
 		if powerup.get("id", "") == powerup_id:
 			return powerup
 	return {}
@@ -1087,6 +1173,9 @@ static func get_accent_color_for_powerup_id(powerup_id: String) -> Color:
 	for powerup: Dictionary in GRAY_POWERUPS:
 		if powerup.get("id", "") == powerup_id:
 			return GRAY_ACCENT_COLOR
+	for powerup: Dictionary in CROSS_POWERUPS:
+		if powerup.get("id", "") == powerup_id:
+			return CROSS_ACCENT_COLOR
 	var enemy_type := get_enemy_type_for_powerup_id(powerup_id)
 	return ENEMY_TYPE_ACCENT_COLORS.get(enemy_type, DEFAULT_ACCENT_COLOR)
 
@@ -1190,7 +1279,7 @@ static func is_maxed(powerup_id: String) -> bool:
 	return Stats.get_powerup_level(powerup_id) >= get_max_level(powerup)
 
 
-static func grant_for_level(powerup_id: String) -> void:
+static func grant_for_level(powerup_id: String, levels: int = 1) -> void:
 	"""Give the player this power-up for the rest of the LEVEL (power-bubble
 	pickups, the test pause menu). Leveled power-ups go up one level; plain
 	ones stack another copy (old behavior). Either way Stats emits
@@ -1201,9 +1290,16 @@ static func grant_for_level(powerup_id: String) -> void:
 		push_warning("grant_for_level: unknown power-up id '%s'" % powerup_id)
 		return
 	if is_leveled(powerup):
-		Stats.add_leveled_powerup(powerup_id, false)
+		Stats.add_leveled_powerup(powerup_id, false, levels)
 	else:
 		Stats.add_powerup(powerup_id, powerup.get("stats", {}))
+
+
+static func fusion_levels() -> int:
+	"""How many levels a power-up from combining two bubbles gives: 1, or 2
+	when the Lucky Fusion permanent upgrade's chance comes up (upgrades.gd)."""
+	var chance: float = load("res://upgrades.gd").fusion_double_chance()
+	return 2 if chance > 0.0 and randf() < chance else 1
 
 
 static func set_level_for_test(powerup_id: String, level: int) -> void:

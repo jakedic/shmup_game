@@ -19,8 +19,12 @@ static func setup_transformation_timer(player: Player) -> void:
 	player.add_child(player.transformation_timer)
 
 static func on_transformation_timer_timeout(player: Player) -> void:
-	"""Called when transformation duration expires"""
+	"""Called when transformation duration expires: the transformation is
+	fired out as a bubble automatically (same as pressing the absorb/bubble
+	button early, which still works), then the ship goes back to normal.
+	The score multiplier is handled as a form running out, not a shot-out."""
 	if player.current_form != 'default':
+		PlayerAbsorption.shoot_bubble(player, true)
 		PlayerAbsorption.revert_absorption(player)
 
 static func get_transformation_function_name(enemy_type: String) -> String:
@@ -38,7 +42,7 @@ static func transform_yellow(player: Player) -> void:
 
 	Stats.add_modifier("transform_yellow", {
 		"player": {
-			"speed": {"op": "mult", "value": 2.0},
+			# (2026-12-08: the yellow form no longer doubles movement speed.)
 			#"circle_radius": {"op": "set", "value": 600.0},
 			#"circle_speed": {"op": "set", "value": 20.0},
 			#"dash_duration": {"op": "mult", "value": 2.5},

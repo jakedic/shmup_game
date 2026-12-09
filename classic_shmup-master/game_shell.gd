@@ -37,6 +37,7 @@ const JUMP_INDICATOR_SCRIPT := preload("res://jump_indicator.gd")
 const DIALOGUE_UI_SCRIPT := preload("res://dialogue_ui.gd")
 const INFO_CARD_SCRIPT := preload("res://info_card.gd")
 const TUTORIAL_PANEL_SCRIPT := preload("res://tutorial_panel.gd")
+const MISSION_PANEL_SCRIPT := preload("res://mission_panel.gd")
 const SCORE_DUST_SCRIPT := preload("res://score_dust.gd")
 const POWERUP_HUD_SCRIPT := preload("res://powerup_hud.gd")
 
@@ -172,6 +173,8 @@ var _info_card: Control   # tutorial cards (info_card.gd) - see BaseLevel.show_i
 # Instructions + challenge checkbox at the top of the right panel
 # (tutorial_panel.gd) - see set_tutorial_panel() and levels/tutorial.gd.
 var _tutorial_panel: Control
+# Level missions + medal total, same spot (mission_panel.gd) - see set_missions().
+var _mission_panel: Control
 var _powerup_hud: Control   # left panel, above the portrait: one square per power-up (powerup_hud.gd)
 const POWERUP_HUD_ROWS := 4  # rows of power-up squares kept free above the portrait
 # Face of whoever is talking right now (null = the pilot's neutral face).
@@ -350,6 +353,20 @@ func fade_in_tutorial_panel() -> void:
 func clear_tutorial_panel() -> void:
 	if _tutorial_panel:
 		_tutorial_panel.clear()
+
+
+# --- Mission panel (top of the right side panel - see mission_panel.gd) ---
+
+## Show this level's missions (levels/missions.gd dicts with progress/done)
+## and the player's medal total. Cleared on scene change.
+func set_missions(missions: Array, medals: int) -> void:
+	if _mission_panel:
+		_mission_panel.set_missions(missions, medals)
+
+
+func clear_missions() -> void:
+	if _mission_panel:
+		_mission_panel.clear()
 
 
 ## Turn a dialogue "portrait" value into a texture for the HUD portrait.
@@ -677,6 +694,7 @@ func _do_change_scene(path: String) -> void:
 	# Dialogue too (releases anything still awaiting a line).
 	clear_dialogue()
 	clear_tutorial_panel()
+	clear_missions()
 	for child in _viewport.get_children():
 		_viewport.remove_child(child)
 		child.queue_free()
@@ -894,6 +912,9 @@ func _build_dialogue() -> void:
 	_tutorial_panel = TUTORIAL_PANEL_SCRIPT.new()
 	_tutorial_panel.name = "TutorialPanel"
 	_ui.add_child(_tutorial_panel)
+	_mission_panel = MISSION_PANEL_SCRIPT.new()
+	_mission_panel.name = "MissionPanel"
+	_ui.add_child(_mission_panel)
 	_dialogue = DIALOGUE_UI_SCRIPT.new()
 	_dialogue.name = "Dialogue"
 	_dialogue.shell = self
@@ -1108,6 +1129,14 @@ func _layout() -> void:
 		var panel_bottom := _stats_box.position.y - HUD_MARGIN
 		_tutorial_panel.set_layout(Rect2(right_x + HUD_MARGIN, play_pos.y + HUD_MARGIN,
 			max(side_w_right - HUD_MARGIN * 2.0, 40.0), max(panel_bottom - play_pos.y - HUD_MARGIN, 20.0)))
+	# Mission panel: same spot (a level never shows both).
+	if _mission_panel and _stats_box:
+		_mission_panel.position = Vector2.ZERO
+		_mission_panel.size = vis
+		var mright_x := play_pos.x + PLAY_SIZE.x
+		var mpanel_bottom := _stats_box.position.y - HUD_MARGIN
+		_mission_panel.set_layout(Rect2(mright_x + HUD_MARGIN, play_pos.y + HUD_MARGIN,
+			max(side_w_right - HUD_MARGIN * 2.0, 40.0), max(mpanel_bottom - play_pos.y - HUD_MARGIN, 20.0)))
 
 
 func _fit_hud_piece(piece: Control, panel_x: float, panel_w: float, max_w: float, bottom: float) -> void:

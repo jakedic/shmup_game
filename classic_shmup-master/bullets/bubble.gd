@@ -519,6 +519,11 @@ func _bounce_off_player(player: Node2D) -> void:
 	# Bubble Bloom (white): laser flowers where the bubble bounced off you.
 	SEED_POWERS.on_bubble_bounce(global_position)
 
+	# "Bounce a bubble off of yourself" missions (levels/missions.gd).
+	var level = GameShell.current_scene()
+	if level and level.has_method("mission_progress"):
+		level.mission_progress("bubble_bounces")
+
 func _on_shot(bullet: Area2D) -> void:
 	"""A player bullet hit this bubble. What happens is set by the Test
 	menu (TestOptions) - any mix of:
@@ -1173,7 +1178,9 @@ func _play_fusion_sequence(other: Bubble, combined_types: Array) -> void:
 	var first_enemy_type: String = enemy_types[0] if enemy_types.size() > 0 else absorbed_enemy_type
 	var granted: Dictionary = {}
 	if is_instance_valid(player) and player.has_method("apply_random_powerup"):
-		granted = player.apply_random_powerup(first_enemy_type)
+		# All the combined types, so mixed power-ups (e.g. yellow + orange)
+		# can come up too - see PlayerPowerUps.CROSS_POWERUPS.
+		granted = player.apply_random_powerup(first_enemy_type, combined_types)
 	if granted.is_empty():
 		# No power-up available for this type (so no popup to dismiss) -
 		# unfreeze ourselves.
@@ -1222,7 +1229,7 @@ func apply_powerup_to_player(player: Area2D) -> void:
 	var first_enemy_type: String = enemy_types[0] if enemy_types.size() > 0 else absorbed_enemy_type
 
 	if player.has_method("apply_random_powerup"):
-		player.apply_random_powerup(first_enemy_type)
+		player.apply_random_powerup(first_enemy_type, enemy_types)
 
 	create_absorption_effect()
 

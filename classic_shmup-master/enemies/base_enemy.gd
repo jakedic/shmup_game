@@ -466,6 +466,11 @@ func die(context: Dictionary = {}):
 	# Loaded at runtime rather than preloaded to keep base_enemy.gd free of
 	# load-order loops with the player scripts.
 	load("res://player/player_honey_powers.gd").on_enemy_died(self)
+	# Level missions that count kills ("destroy enemies by popping a bubble").
+	var level = GameShell.current_scene()
+	if level and level.has_method("mission_on_enemy_killed"):
+		level.mission_on_enemy_killed(self, context)
+
 	# White power-ups that react to kills (Rebirth Budding).
 	load("res://player/player_seed_powers.gd").on_enemy_died(self)
 	
@@ -504,6 +509,27 @@ func apply_status_effect(status_name: String, data: Dictionary = {}) -> void:
 	else:
 		status_effects[status_name] = data
 		handler.on_apply(self, data)
+		_apply_linked_statuses(status_name)
+
+# Mixed power-ups (PlayerPowerUps.CROSS_POWERUPS): Stats "player" flag ->
+# the two statuses it links. Getting either one also gives the other.
+const STATUS_LINKS := {
+	"link_pollen_sticky": ["pollinated", "sticky"],
+	"link_pollen_seed": ["pollinated", "seeded"],
+	"link_sticky_seed": ["sticky", "seeded"],
+}
+
+func _apply_linked_statuses(status_name: String) -> void:
+	"""A status was just newly applied: give the enemy any status it's
+	linked to by an owned mixed power-up. Only statuses it doesn't already
+	have, so links can chain (pollinated -> sticky -> seeded) but never loop."""
+	for flag in STATUS_LINKS:
+		var pair: Array = STATUS_LINKS[flag]
+		if not pair.has(status_name) or not Stats.get_stat("player", flag):
+			continue
+		var other: String = pair[1] if pair[0] == status_name else pair[0]
+		if is_alive and not status_effects.has(other):
+			apply_status_effect(other, {})
 
 func remove_status_effect(status_name: String) -> void:
 	if not status_effects.has(status_name):

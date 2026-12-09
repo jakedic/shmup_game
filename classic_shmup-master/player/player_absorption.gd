@@ -218,9 +218,14 @@ static func emphasize_ability_acquired(player: Player) -> void:
 
 # ===== Bubble shot (fired instead of absorbing while already transformed) =====
 
-static func shoot_bubble(player: Player) -> void:
-	"""Shoot a bubble projectile (used when trying to absorb while having an ability)"""
-	if not player.can_shoot or not player.is_alive or not player.can_absorb:
+static func shoot_bubble(player: Player, forced: bool = false) -> void:
+	"""Shoot a bubble projectile (used when trying to absorb while having an
+	ability). `forced` = the transformation just ran out
+	(PlayerTransformations.on_transformation_timer_timeout()): the bubble
+	goes out even if the gun or absorb is still cooling down."""
+	if not player.is_alive:
+		return
+	if not forced and (not player.can_shoot or not player.can_absorb):
 		return
 
 	player.can_shoot = false

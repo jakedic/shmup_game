@@ -1,9 +1,10 @@
 extends Control
 const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrows + J/Space/Enter
 
-# Space-themed overworld map. Draws the planet graph tracked by
-# GameProgress (autoload) and lets the player pick a path with
-# left/right + start (Enter) once a level has been beaten.
+# Space-themed overworld map. Draws the planet map tracked by GameProgress
+# (autoload) and lets the player pick where to go next: the arrow keys /
+# WASD move the highlight to the nearest available planet in that direction,
+# and select (J / Space / Enter) travels there.
 
 const NODE_RADIUS := 9.0
 const MAP_WIDTH := 240.0
@@ -40,6 +41,12 @@ func _ready() -> void:
 		return
 
 	available = GameProgress.get_available_nodes()
+	# Top-to-bottom, left-to-right, so the highlight starts on the top-left
+	# choice.
+	available.sort_custom(func(a, b):
+		var pa := _node_position(a)
+		var pb := _node_position(b)
+		return pa.y < pb.y or (is_equal_approx(pa.y, pb.y) and pa.x < pb.x))
 	cursor_index = 0
 	set_process(true)
 
@@ -66,15 +73,45 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if available.size() > 1:
+		var dir := Vector2.ZERO
 		if event.is_action_pressed("right"):
-			cursor_index = (cursor_index + 1) % available.size()
+			dir = Vector2.RIGHT
 		elif event.is_action_pressed("left"):
-			cursor_index = (cursor_index - 1 + available.size()) % available.size()
+			dir = Vector2.LEFT
+		elif event.is_action_pressed("down"):
+			dir = Vector2.DOWN
+		elif event.is_action_pressed("up"):
+			dir = Vector2.UP
+		if dir != Vector2.ZERO:
+			_move_cursor(dir)
 
 	if MenuKeys.is_confirm(event) and available.size() > 0 and not MenuKeys.too_soon(_opened_msec):
 		var chosen_id: int = available[cursor_index]
 		set_process(false)
 		GameProgress.select_and_play(chosen_id)
+
+
+func _move_cursor(dir: Vector2) -> void:
+	"""Highlight the closest available planet in direction `dir` from the
+	highlighted one (favoring ones straight that way). Nothing that way ->
+	stays put."""
+	var from := _node_position(available[cursor_index])
+	var best := -1
+	var best_score := INF
+	for i in range(available.size()):
+		if i == cursor_index:
+			continue
+		var delta := _node_position(available[i]) - from
+		var along := delta.dot(dir)
+		if along <= 0.5:
+			continue
+		var sideways := absf(delta.cross(dir))
+		var score := along + sideways * 2.0
+		if score < best_score:
+			best_score = score
+			best = i
+	if best >= 0:
+		cursor_index = best
 
 
 # ---------- Layout ----------
@@ -105,10 +142,11 @@ func _draw() -> void:
 	if showing_victory:
 		return
 
-	for layer_index in range(GameProgress.LAYERS.size() - 1):
-		for node_id in GameProgress.LAYERS[layer_index]:
-			for child_id in GameProgress.get_next_nodes(node_id):
-				_draw_edge(node_id, child_id)
+	# Each connection once (lower id -> higher id).
+	for node_id in GameProgress.all_nodes():
+		for other_id in GameProgress.get_neighbors(node_id):
+			if other_id > node_id:
+				_draw_edge(node_id, other_id)
 
 	for layer in GameProgress.LAYERS:
 		for node_id in layer:
@@ -129,7 +167,8 @@ func _draw_edge(from_id: int, to_id: int) -> void:
 	var from_pos := _node_position(from_id)
 	var to_pos := _node_position(to_id)
 
-	var is_choice := from_id == GameProgress.current_node_id and available.has(to_id)
+	var here: int = GameProgress.current_node_id
+	var is_choice := (from_id == here and available.has(to_id)) or (to_id == here and available.has(from_id))
 	var is_travelled := _is_travelled_edge(from_id, to_id)
 
 	var color := Color(0.35, 0.37, 0.5, 0.45)
@@ -149,7 +188,8 @@ func _draw_edge(from_id: int, to_id: int) -> void:
 func _is_travelled_edge(from_id: int, to_id: int) -> bool:
 	var history: Array = GameProgress.path_history
 	for i in range(history.size() - 1):
-		if history[i] == from_id and history[i + 1] == to_id:
+		if (history[i] == from_id and history[i + 1] == to_id) \
+				or (history[i] == to_id and history[i + 1] == from_id):
 			return true
 	return false
 

@@ -1282,7 +1282,9 @@ func _ready() -> void:
 	fallback_enemy = FLOWER
 	super._ready()   # sets max_waves = waves.size(), so the level ends after the last wave
 	# No dying in the tutorial - Red Frog makes a crack and the health refills.
-	if player:
+	# Levels that reuse these waves (level_0, a_test) turn this off, so
+	# running out of health there is a normal game over.
+	if player and _prevents_death():
 		player.prevent_death = true
 		player.death_prevented.connect(_on_player_out_of_health)
 		# Hits count toward wave 1's challenge (see _on_player_shield_changed()).
@@ -1294,6 +1296,17 @@ func _ready() -> void:
 
 
 var _refilling_health := false
+
+## The tutorial has its own challenges instead of level missions.
+## level_0.gd and a_test.gd turn missions back on.
+func has_missions() -> bool:
+	return false
+
+
+## True only for the tutorial itself: running out of health refills it
+## instead of a game over. level_0.gd and a_test.gd return false.
+func _prevents_death() -> bool:
+	return true
 
 func _on_player_out_of_health() -> void:
 	if _refilling_health:

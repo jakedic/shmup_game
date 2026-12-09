@@ -1,5 +1,6 @@
 extends Control
 const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrows + J/Space/Enter
+const TestOptions := preload("res://test_options.gd")
 
 ## Space-themed shop screen, reached by landing on the overworld's shop layer
 ## (see GameProgress.SHOP_LAYER_INDEX / is_shop_node()). Offers 3 random
@@ -107,6 +108,10 @@ func _try_purchase(index: int) -> void:
 
 func _leave_shop() -> void:
 	set_process(false)
+	# Opened from the Test menu (a_test's shop test), not a run - go back.
+	if TestOptions.launched_from_test_menu and not GameProgress.is_active():
+		GameShell.change_scene("res://levels/test_menu.tscn")
+		return
 	GameProgress.on_level_won()
 
 
