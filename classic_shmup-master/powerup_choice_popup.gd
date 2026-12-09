@@ -79,6 +79,36 @@ func _ready() -> void:
 		vbox.add_child(level_label)
 		vbox.move_child(level_label, 1)   # right under the name
 
+	# Status notes (pollinated / sticky / seeded) for the HIGHLIGHTED card,
+	# under the cards - the cards fill the width, so there's no room beside
+	# them. See PlayerPowerUps.status_notes().
+	_status_row = HBoxContainer.new()
+	_status_row.name = "StatusNotes"
+	_status_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_status_row.add_theme_constant_override("separation", 4)
+	var cards_row: Node = cards[0].get_parent()
+	cards_row.get_parent().add_child(_status_row)
+	cards_row.get_parent().move_child(_status_row, cards_row.get_index() + 1)
+
+
+const PowerupPopupScript := preload("res://powerup_popup.gd")
+var _status_row: HBoxContainer
+
+
+func _show_status_notes_for_cursor() -> void:
+	if _status_row == null:
+		return
+	for c in _status_row.get_children():
+		c.queue_free()
+	if cursor_index < 0 or cursor_index >= _offered.size():
+		_status_row.visible = false
+		return
+	var notes: Array = PlayerPowerUps.status_notes(_offered[cursor_index])
+	_status_row.visible = not notes.is_empty()
+	var w := minf(80.0, 200.0 / maxf(notes.size(), 1.0))
+	for note: Dictionary in notes:
+		_status_row.add_child(PowerupPopupScript.make_status_note(note, w))
+
 
 func show_choices(powerups: Array) -> void:
 	"""powerups: up to 3 power-up dicts (see player_powerups.gd for the
@@ -123,6 +153,7 @@ func _update_selection_highlight() -> void:
 	at once so the selected card is never ambiguous: a thicker glowing
 	border, a tinted background, the whole card at full brightness while the
 	others dim, a small scale-up "pop", and arrows bracketing its name."""
+	_show_status_notes_for_cursor()
 	for i in range(cards.size()):
 		if i >= _offered.size():
 			continue
@@ -134,6 +165,9 @@ func _update_selection_highlight() -> void:
 		var border: Color = PlayerPowerUps.level_color(level) if level > 0 else accent
 		var name_label: Label = card.get_node("Margin/VBoxContainer/NameLabel")
 		var is_selected := i == cursor_index
+		# Shrink long names so each word fits the card (58px wide inside).
+		name_label.add_theme_font_size_override("font_size",
+			PlayerPowerUps.fit_font_size("> %s <" % _card_names[i], 58.0, 8, 5))
 
 		if is_selected:
 			style.border_color = border.lightened(0.3)

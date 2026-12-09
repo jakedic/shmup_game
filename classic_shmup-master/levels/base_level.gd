@@ -1128,6 +1128,7 @@ func _offer_run_powerup_choice() -> void:
 		# Only possible if the player earned nothing AND GRAY_POWERUPS is
 		# somehow empty - nothing to offer, so skip straight to reporting
 		# the win like the old no-power-ups-earned behavior did.
+		Stats.clear_level_modifiers()
 		GameProgress.on_level_won()
 		return
 
@@ -1151,6 +1152,11 @@ func _unique_collected_powerup_ids() -> Array:
 func _on_run_powerup_chosen(powerup: Dictionary) -> void:
 	# Keeps every level picked up this level, not just +1.
 	PlayerPowerUps.keep_for_run_from_level(powerup.get("id", ""))
+	# Drop everything else picked up this level right away - from the ship's
+	# stats AND the power-up squares - instead of waiting for the next
+	# level's new_game() (the shop and overworld would otherwise still show
+	# and apply them).
+	Stats.clear_level_modifiers()
 	is_powerup_choice_active = false
 	# Unpause the tree BEFORE switching scenes (see _on_quit_pressed() for
 	# why - loading the overworld while still paused would leave it unable

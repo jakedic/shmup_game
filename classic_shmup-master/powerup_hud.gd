@@ -158,6 +158,12 @@ func _draw() -> void:
 		_draw_tooltip(_owned[_hover], _rects[_hover])
 
 
+# Status note boxes beside the tooltip (small).
+const NOTE_WIDTH := 80.0
+const NOTE_PAD := 3.0
+const NOTE_TITLE_FONT := 7
+const NOTE_FONT := 6
+
 func _draw_tooltip(powerup: Dictionary, anchor: Rect2) -> void:
 	var font := ThemeDB.fallback_font
 	var tooltip_w := minf(TOOLTIP_MAX_WIDTH, maxf(_area.size.x, 80.0))
@@ -208,3 +214,31 @@ func _draw_tooltip(powerup: Dictionary, anchor: Rect2) -> void:
 		y += summary_h
 	y += 6.0
 	draw_multiline_string(font, Vector2(x, y + font.get_ascent(TOOLTIP_FONT)), desc, HORIZONTAL_ALIGNMENT_LEFT, inner_w, TOOLTIP_FONT, -1, Color(0.8, 0.82, 0.9))
+
+	# Statuses this power-up involves: small boxes to the right of the
+	# tooltip saying what each does (PlayerPowerUps.status_notes()). Stacked
+	# with a gap and moved up together if needed, so they never overlap the
+	# tooltip or each other.
+	var notes: Array = PlayerPowerUps.status_notes(powerup)
+	if notes.is_empty():
+		return
+	var heights: Array = []
+	var total := 0.0
+	for note: Dictionary in notes:
+		var nh := NOTE_PAD * 2.0 + font.get_height(NOTE_TITLE_FONT) + 1.0 \
+			+ font.get_multiline_string_size(String(note.text), HORIZONTAL_ALIGNMENT_LEFT, NOTE_WIDTH - NOTE_PAD * 2.0, NOTE_FONT).y
+		heights.append(nh)
+		total += nh + 3.0
+	var nx := box.end.x + 4.0
+	var ny := clampf(box.position.y, 2.0, maxf(size.y - total - 2.0, 2.0))
+	for i in notes.size():
+		var note: Dictionary = notes[i]
+		var note_h: float = heights[i]
+		var nbox := Rect2(nx, ny, NOTE_WIDTH, note_h)
+		draw_rect(nbox, Color(0.03, 0.03, 0.08, 0.97), true)
+		draw_rect(nbox, note.color, false, 1.0)
+		var ty := ny + NOTE_PAD + font.get_ascent(NOTE_TITLE_FONT)
+		draw_string(font, Vector2(nx + NOTE_PAD, ty), String(note.name), HORIZONTAL_ALIGNMENT_LEFT, -1, NOTE_TITLE_FONT, note.color)
+		draw_multiline_string(font, Vector2(nx + NOTE_PAD, ty + font.get_height(NOTE_TITLE_FONT)), String(note.text),
+			HORIZONTAL_ALIGNMENT_LEFT, NOTE_WIDTH - NOTE_PAD * 2.0, NOTE_FONT, -1, Color(0.85, 0.87, 0.93))
+		ny += note_h + 3.0

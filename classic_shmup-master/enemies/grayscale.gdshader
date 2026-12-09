@@ -14,6 +14,11 @@ shader_type canvas_item;
 //   lift       - raises the darkest greys toward white (0.0 = unchanged)
 uniform float brightness = 1.0;
 uniform float lift = 0.0;
+// Output range (2026-12-09): greys are squeezed into [floor_grey, ceiling_grey]
+// so gray things read as clearly GREY, never white - a white sprite (like the
+// flower) comes out mid-grey instead of looking like the white version.
+uniform float floor_grey = 0.12;
+uniform float ceiling_grey = 0.6;
 
 varying vec4 node_modulate;
 
@@ -25,5 +30,6 @@ void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
 	float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
 	lum = clamp(lift + (1.0 - lift) * lum * brightness, 0.0, 1.0);
+	lum = mix(floor_grey, ceiling_grey, lum);
 	COLOR = vec4(vec3(lum), tex.a) * node_modulate;
 }

@@ -69,7 +69,7 @@ const POWER_BUBBLE_COLORS := {
 	"red": Color(1.0, 0.25, 0.25, 1.0),
 	"hive": Color(1.0, 0.6, 0.15, 1.0),
 	"flower": Color(1.0, 1.0, 1.0, 1.0),   # white, to match the white (flower) form and power-ups
-	"gray": Color(0.7, 0.7, 0.75, 1.0),
+	"gray": Color(0.42, 0.44, 0.5, 1.0),   # darker so it's clearly not the white (flower) bubble
 }
 const DEFAULT_POWER_BUBBLE_COLOR := Color(0.75, 0.3, 1.0, 1.0)
 # The white power bubble's glow pulses between these (over-bright, so it
@@ -591,9 +591,9 @@ func on_shockwave_hit(center: Vector2) -> void:
 	(TestOptions) - any mix of:
 	  shockwave         - the bubble sends out its own landing-style ring
 	  regain power      - pops, and the player gets the bubble's
-	                      transformation back (a power bubble gives its
-	                      power-up instead). Only if the player is in their
-	                      normal form and the bubble is carrying something.
+						  transformation back (a power bubble gives its
+						  power-up instead). Only if the player is in their
+						  normal form and the bubble is carrying something.
 	  pops + explodes   - pops in a big explosion (like shooting it)
 	  powers up (normal)- bounces off the ring and becomes charged
 	If it doesn't pop, it always bounces off the ring."""

@@ -1,0 +1,104 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://powerup_popup.gd" id="1_pwrup"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_popup_box"]
+bg_color = Color(0.06666667, 0.07058824, 0.14901961, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.54901963, 0.8509804, 1, 1)
+shadow_color = Color(0, 0, 0, 0.55)
+shadow_size = 3
+shadow_offset = Vector2(2, 2)
+anti_aliasing = false
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_popup_titlebar"]
+content_margin_left = 4.0
+content_margin_top = 3.0
+content_margin_right = 4.0
+content_margin_bottom = 3.0
+bg_color = Color(0.54901963, 0.8509804, 1, 1)
+anti_aliasing = false
+
+[node name="PowerupPopup" type="Control"]
+process_mode = 3
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_pwrup")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.7)
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Box" type="PanelContainer" parent="CenterContainer"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_popup_box")
+
+[node name="Margin" type="MarginContainer" parent="CenterContainer/Box"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 9
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer/Box/Margin"]
+custom_minimum_size = Vector2(176, 0)
+layout_mode = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="TitleBar" type="PanelContainer" parent="CenterContainer/Box/Margin/VBoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_popup_titlebar")
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/Box/Margin/VBoxContainer/TitleBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08235294, 0.08235294, 0.10980392, 1)
+theme_override_font_sizes/font_size = 11
+text = "★ POWER-UP! ★"
+horizontal_alignment = 1
+
+[node name="NameLabel" type="Label" parent="CenterContainer/Box/Margin/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.54901963, 0.8509804, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "Power-Up Name"
+horizontal_alignment = 1
+
+[node name="DescriptionLabel" type="Label" parent="CenterContainer/Box/Margin/VBoxContainer"]
+custom_minimum_size = Vector2(176, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84705883, 0.85882354, 0.9019608, 1)
+theme_override_font_sizes/font_size = 9
+text = "Description text"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="ContinueHint" type="Label" parent="CenterContainer/Box/Margin/VBoxContainer"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68235296, 0.69803923, 0.7490196, 1)
+theme_override_font_sizes/font_size = 8
+text = "▸ PRESS ANY BUTTON ◂"
+horizontal_alignment = 1
+
+[node name="MinDisplayTimer" type="Timer" parent="."]
+one_shot = true

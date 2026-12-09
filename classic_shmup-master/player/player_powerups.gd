@@ -543,7 +543,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 		"id": "white_rebirth_budding",
 		# BaseEnemy.die() -> PlayerSeedPowers.on_enemy_died(). Flowers: bullets/bloom_flower.gd.
 		"name": "Rebirth Budding",
-		"description": "Enemies you kill leave behind a small flower that charges and fires a laser straight up.",
+		"description": "Enemies you kill have a 50% chance to leave behind a small flower that charges and fires a laser straight up.",
 		"levels": [
 			{"summary": "1 flower per kill", "stats": {"seed": {"rebirth_flowers": {"op": "set", "value": 1}}}},
 			{"summary": "2 flowers per kill", "stats": {"seed": {"rebirth_flowers": {"op": "set", "value": 2}}}},
@@ -693,7 +693,7 @@ const ENEMY_TYPE_TITLES: Dictionary = {
 # entry in POWERUPS_BY_ENEMY_TYPE so its popups get their own color.
 const ENEMY_TYPE_ACCENT_COLORS: Dictionary = {
 	"yellow": Color(1.0, 0.85882353, 0.2),
-	"gray": Color(0.65, 0.67, 0.72),
+	"gray": Color(0.42, 0.44, 0.5),   # darker so it never reads as white
 	"hive": Color(1.0, 0.6, 0.15),
 	"flower": Color(0.95, 0.95, 0.95),
 }
@@ -927,7 +927,7 @@ static var fusion_powerup_override_id: String = ""
 # Accent color for gray power-ups (PowerupChoicePopup border/header) - kept
 # separate from ENEMY_TYPE_ACCENT_COLORS since gray power-ups aren't keyed by
 # an enemy type. See get_accent_color_for_powerup_id().
-const GRAY_ACCENT_COLOR := Color(0.65, 0.67, 0.72)
+const GRAY_ACCENT_COLOR := Color(0.42, 0.44, 0.5)   # darker (2026-12-09) so gray never looks like white
 
 
 static func get_random_gray_powerup(exclude_ids: Array = []) -> Dictionary:
@@ -1377,6 +1377,49 @@ static func with_level_info(powerup: Dictionary, level: int) -> Dictionary:
 		copy["max_level"] = 1
 		copy["level_summary"] = ""
 	return copy
+
+
+## ===== STATUS NOTES =====
+## Short explanations of the status conditions, shown in a small box beside
+## a power-up's description wherever it's displayed (pickup popup, end-of-
+## level choice, side-panel squares, shop). status_notes() finds which ones a
+## power-up involves from its name/description.
+const STATUS_NOTES := [
+	{"key": "pollinated", "match": "pollinat", "name": "POLLINATED", "color": Color(1.0, 0.85, 0.25),
+		"text": "Takes 25% more damage. Shots that hit it may bounce to a nearby enemy."},
+	{"key": "sticky", "match": "sticky", "name": "STICKY", "color": Color(1.0, 0.6, 0.15),
+		"text": "Moves 40% slower for 4s (bosses 20%)."},
+	{"key": "seeded", "match": "seed", "name": "SEEDED", "color": Color(0.95, 0.95, 0.95),
+		"text": "After 3s (or 3 damage) a flower blooms and hits it for 50% of the damage it took. Drops a healing petal if it dies."},
+]
+
+
+static func fit_font_size(text: String, max_width: float, start_size: int, min_size: int = 5) -> int:
+	"""Largest font size (start_size down to min_size) at which every WORD
+	of `text` fits in max_width with the default font - so wrapped text
+	never has to cut a long word like "CROSS-POLLINATION" off the edge."""
+	var font := ThemeDB.fallback_font
+	var size := start_size
+	while size > min_size:
+		var fits := true
+		for word in text.split(" ", false):
+			if font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > max_width:
+				fits = false
+				break
+		if fits:
+			break
+		size -= 1
+	return size
+
+
+static func status_notes(powerup: Dictionary) -> Array:
+	"""The STATUS_NOTES entries a power-up involves ([] if none)."""
+	var text := (String(powerup.get("name", "")) + " " + String(powerup.get("description", ""))).to_lower()
+	var out: Array = []
+	for note: Dictionary in STATUS_NOTES:
+		if note.key in powerup.get("statuses", []) or text.contains(String(note.match)):
+			out.append(note)
+	return out
 
 
 static func level_badge_text(display_level: int, max_level: int) -> String:

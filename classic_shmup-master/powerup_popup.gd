@@ -62,6 +62,111 @@ func _ready() -> void:
 	box.add_theme_stylebox_override("panel", box_style)
 	title_bar.add_theme_stylebox_override("panel", title_bar_style)
 	_build_level_widgets()
+	_build_status_box()
+
+
+# ----- Status notes -----
+# When the power-up involves a status condition (pollinated / sticky /
+# seeded - PlayerPowerUps.status_notes()), a small separate box explains
+# it, to the RIGHT of the popup box, lined up with its top. The popup gets a
+# bit narrower and slides left to make room, so the two never overlap.
+# Positioned every frame in _process() since sizes only settle after layout.
+const NOTE_WIDTH := 72.0
+const NOTE_GAP := 3.0
+const CONTENT_WIDTH := 176.0             # the scene's normal text width
+const CONTENT_WIDTH_WITH_NOTES := 130.0  # narrower when a status box sits beside it
+const NAME_FONT_SIZE := 15
+var _status_box: VBoxContainer
+
+
+func _build_status_box() -> void:
+	_status_box = VBoxContainer.new()
+	_status_box.name = "StatusNotes"
+	_status_box.add_theme_constant_override("separation", 3)
+	_status_box.visible = false
+	add_child(_status_box)   # after CenterContainer, so it draws on top
+
+
+func _show_status_notes(powerup: Dictionary) -> void:
+	for c in _status_box.get_children():
+		c.queue_free()
+	var notes: Array = PlayerPowerUps.status_notes(powerup)
+	_status_box.visible = not notes.is_empty()
+	# Narrower box when there's a status box beside it (fits the play area).
+	var content_w := CONTENT_WIDTH_WITH_NOTES if not notes.is_empty() else CONTENT_WIDTH
+	(description_label.get_parent() as Control).custom_minimum_size.x = content_w
+	description_label.custom_minimum_size.x = content_w
+	_fit_name(content_w)
+	for note: Dictionary in notes:
+		_status_box.add_child(make_status_note(note, NOTE_WIDTH))
+	_status_box.reset_size()
+
+
+func _fit_name(width: float) -> void:
+	"""Shrink the name's font until every word fits, and let it wrap, so long
+	names (CROSS-POLLINATION...) stay inside the box."""
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_label.custom_minimum_size.x = width
+	name_label.add_theme_font_size_override("font_size",
+		PlayerPowerUps.fit_font_size(name_label.text, width, NAME_FONT_SIZE, 8))
+	# The level summary ("Shot distance x1.75") wraps inside the box too.
+	summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary_label.custom_minimum_size.x = width
+
+
+func _process(_delta: float) -> void:
+	if not visible:
+		return
+	var center: Control = box.get_parent()
+	if not _status_box.visible:
+		center.position = Vector2.ZERO
+		return
+	var notes_size := _status_box.get_combined_minimum_size()
+	# Slide the box left by half the notes' width so box + gap + notes are
+	# centered together, never past the left edge.
+	var natural_left := (size.x - box.size.x) * 0.5
+	var shift := (notes_size.x + NOTE_GAP) * 0.5
+	center.position = Vector2(-minf(shift, maxf(natural_left - 2.0, 0.0)), 0.0)
+	var box_rect := Rect2(center.position + box.position, box.size)
+	# Right of the box, top edges lined up.
+	var pos := Vector2(box_rect.end.x + NOTE_GAP, box_rect.position.y)
+	pos.x = minf(pos.x, maxf(size.x - notes_size.x - 2.0, 2.0))
+	pos.y = clampf(pos.y, 2.0, maxf(size.y - notes_size.y - 2.0, 2.0))
+	_status_box.position = pos
+	_status_box.size = notes_size
+	_status_box.pivot_offset = Vector2(0.0, 0.0)
+	_status_box.scale = box.scale   # pops in with the box
+
+
+static func make_status_note(note: Dictionary, width: float) -> PanelContainer:
+	"""A small bordered box: the status name in its color, then a line or
+	two on what it does. Also used by the end-of-level choice popup."""
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.03, 0.03, 0.08, 1.0)
+	style.border_color = note.color
+	style.set_border_width_all(1)
+	style.content_margin_left = 3
+	style.content_margin_right = 3
+	style.content_margin_top = 1
+	style.content_margin_bottom = 2
+	panel.add_theme_stylebox_override("panel", style)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 1)
+	panel.add_child(vb)
+	var title := Label.new()
+	title.text = String(note.name)
+	title.add_theme_font_size_override("font_size", 7)
+	title.add_theme_color_override("font_color", note.color)
+	vb.add_child(title)
+	var body := Label.new()
+	body.text = String(note.text)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size.x = width - 6.0
+	body.add_theme_font_size_override("font_size", 6)
+	body.add_theme_color_override("font_color", Color(0.85, 0.87, 0.93))
+	vb.add_child(body)
+	return panel
 
 
 func _build_level_widgets() -> void:
@@ -112,6 +217,7 @@ func show_powerup(powerup: Dictionary, accent_color: Color = DEFAULT_ACCENT_COLO
 
 	_apply_accent_color(accent_color)
 	_show_level(powerup, accent_color)
+	_show_status_notes(powerup)   # also sizes the name to fit (_fit_name())
 
 	can_dismiss = false
 	continue_hint.hide()

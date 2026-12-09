@@ -33,6 +33,7 @@ const AURA_META := "seed_aura"
 
 # --- Rebirth Budding / Jumping Bloom / Bubble Bloom flower groups ---
 const FLOWER_SPACING := 9.0     # px between flowers in a group
+const REBIRTH_CHANCE := 0.5     # Rebirth Budding: chance a kill leaves flowers
 
 # --- Secondary Shot: Flower Laser ---
 const SECONDARY_X_OFFSET := -10.0      # px left of the main shot
@@ -191,9 +192,10 @@ static func spawn_flowers(center: Vector2, count: int) -> void:
 
 
 static func on_enemy_died(enemy: Node2D) -> void:
-	"""Rebirth Budding: a dying enemy leaves laser flowers behind."""
+	"""Rebirth Budding: a dying enemy has a REBIRTH_CHANCE (50%) chance to
+	leave laser flowers behind."""
 	var n: int = int(Stats.get_stat("seed", "rebirth_flowers"))
-	if n > 0 and is_instance_valid(enemy) and enemy.is_inside_tree():
+	if n > 0 and is_instance_valid(enemy) and enemy.is_inside_tree() and randf() < REBIRTH_CHANCE:
 		spawn_flowers(enemy.global_position, n)
 
 

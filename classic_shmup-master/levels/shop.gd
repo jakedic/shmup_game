@@ -1,5 +1,6 @@
 extends Control
 const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrows + J/Space/Enter
+const POWERUP_POPUP_SCENE := preload("res://powerup_popup.tscn")
 const TestOptions := preload("res://test_options.gd")
 
 ## Space-themed shop screen, reached by landing on an overworld shop node
@@ -33,6 +34,11 @@ const TestOptions := preload("res://test_options.gd")
 ##
 ## Highlighting a pack or bottom item pops up a box saying what it does; in
 ## a choice list, the highlighted power-up's description shows under it.
+## Anything random (a pack, Random Upgrade, Gray Booster) shows what you got
+## in the same popup as picking up a power-up in a level (powerup_popup.tscn).
+## When a power-up involves a status (pollinated / sticky / seeded), a small
+## box beside its description explains the status
+## (PlayerPowerUps.status_notes()).
 ##
 ## Arrow keys / WASD move the highlight to the nearest item that way;
 ## J / Space / Enter buys (or leaves). Left from the left-most item moves
@@ -106,6 +112,8 @@ var _picker: Dictionary = {}   # {bottom_index, options: Array[power-up dicts], 
 # says it's paused, so this doubles as that flag.
 var is_paused := false
 
+var _popup: Control             # powerup_popup.tscn - "you got X" after random buys
+
 var _message := ""             # short line under the header ("Not enough $")
 var _message_t := 999.0
 
@@ -131,6 +139,10 @@ func _ready() -> void:
 	bottom.clear()
 	for i in mini(BOTTOM_COUNT, items.size()):
 		bottom.append({"item": items[i], "bought": false, "result": ""})
+
+	_popup = POWERUP_POPUP_SCENE.instantiate()
+	add_child(_popup)
+	_popup.continue_pressed.connect(func(): _popup.hide())
 
 	resized.connect(_on_resized)
 	_on_resized()
@@ -203,6 +215,8 @@ func _layout_slots() -> void:
 # ---------------------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
+	if _popup and _popup.visible:
+		return   # the popup handles its own "press any button"
 	if not _picker.is_empty():
 		_picker_input(event)
 		get_viewport().set_input_as_handled()
@@ -298,6 +312,12 @@ func _activate(slot: Dictionary) -> void:
 			_buy_bottom(int(slot.index))
 
 
+func _show_got(powerup_id: String) -> void:
+	"""The level pickup popup, for something bought at random."""
+	var powerup := PlayerPowerUps.with_level_info(PlayerPowerUps.get_powerup_by_id(powerup_id), Stats.get_powerup_level(powerup_id))
+	_popup.show_powerup(powerup, PlayerPowerUps.get_accent_color_for_powerup_id(powerup_id))
+
+
 func _say(text: String) -> void:
 	_message = text
 	_message_t = 0.0
@@ -364,6 +384,7 @@ func _buy_pack(i: int) -> void:
 	PlayerPowerUps.grant_for_run(got.get("id", ""))
 	pack.bought = true
 	pack.result = String(got.get("name", ""))
+	_show_got(got.get("id", ""))
 
 
 func _bottom_options(item_id: String) -> Array:
@@ -397,6 +418,7 @@ func _buy_bottom(i: int) -> void:
 	PlayerPowerUps.grant_for_run(got.get("id", ""))
 	entry.bought = true
 	entry.result = String(got.get("name", ""))
+	_show_got(got.get("id", ""))
 
 
 func _picker_input(event: InputEvent) -> void:
@@ -493,11 +515,14 @@ func _draw() -> void:
 			"leave":
 				_draw_leave(slot.rect, font)
 
-	# What the highlighted pack / bottom item does.
+	# What the highlighted pack / bottom item does; status notes beside the
+	# highlighted card.
 	if _picker.is_empty() and not is_paused and _cursor < _slots.size():
 		var slot: Dictionary = _slots[_cursor]
 		if slot.kind == "pack" or slot.kind == "bottom":
 			_draw_item_tip(slot, font)
+		elif slot.kind == "card":
+			_draw_status_notes(PlayerPowerUps.status_notes(offered[int(slot.index)]), slot.rect, font)
 
 	var hint := "Left: your power-ups" if not is_paused else "Right / J / Esc: back to the shop"
 	draw_string(font, Vector2(MARGIN, size.y - 10), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, SUBTEXT)
@@ -520,8 +545,24 @@ func _draw_card(index: int, rect: Rect2, font: Font) -> void:
 
 	var x := rect.position.x + 5
 	var w := rect.size.x - 10
-	_draw_wrapped_text(font, String(powerup.get("name", "?")).to_upper(), x, rect.position.y + 26, w, 8, color)
-	_draw_wrapped_text(font, String(powerup.get("description", "")), x, rect.position.y + 50, w, 7, SUBTEXT)
+	# Name: shrink until every word fits the card's width (long names like
+	# CROSS-POLLINATION), then wrap.
+	var name_text := String(powerup.get("name", "?")).to_upper()
+	var name_size := PlayerPowerUps.fit_font_size(name_text, w, 8, 5)
+	var name_lines := _wrap_lines(font, name_text, w, name_size)
+	var y := rect.position.y + 26.0
+	for line in name_lines:
+		draw_string(font, Vector2(x, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, color)
+		y += name_size + 3.0
+	# Description: below the name, shrunk if needed so it ends above the
+	# level badge / price at the bottom of the card.
+	var desc := String(powerup.get("description", ""))
+	var desc_top := y + 6.0
+	var desc_bottom := rect.end.y - 28.0
+	var desc_size := PlayerPowerUps.fit_font_size(desc, w, 7, 5)
+	while desc_size > 5 and _wrap_lines(font, desc, w, desc_size).size() * (desc_size + 3.0) > desc_bottom - desc_top:
+		desc_size -= 1
+	_draw_wrapped_text(font, desc, x, desc_top + desc_size, w, desc_size, SUBTEXT)
 
 	if PlayerPowerUps.is_leveled(powerup):
 		var shown_level: int = Stats.get_run_powerup_level(pid) + (0 if bought else 1)
@@ -542,7 +583,9 @@ func _draw_pack(index: int, rect: Rect2, font: Font) -> void:
 		draw_string(font, Vector2(sq.position.x + 4, sq.get_center().y + 3), "SOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOLD)
 	var tx := sq.end.x + 5
 	var tw := rect.end.x - tx
-	draw_string(font, Vector2(tx, rect.position.y + 10), _pack_title(String(pack.type)) + " PACK", HORIZONTAL_ALIGNMENT_LEFT, tw, 8, color)
+	var ptext := _pack_title(String(pack.type)) + " PACK"
+	draw_string(font, Vector2(tx, rect.position.y + 10), ptext, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		PlayerPowerUps.fit_font_size(ptext.replace(" ", "_"), tw, 8, 5), color)
 	draw_string(font, Vector2(tx, rect.position.y + 22), "Random power-up", HORIZONTAL_ALIGNMENT_LEFT, tw, 7, SUBTEXT)
 	draw_string(font, Vector2(tx, rect.position.y + 36), "BOUGHT" if pack.bought else "$ %d" % PACK_COST,
 		HORIZONTAL_ALIGNMENT_LEFT, tw, 8, _price_color(PACK_COST, pack.bought))
@@ -577,9 +620,10 @@ func _draw_bottom(index: int, rect: Rect2, font: Font) -> void:
 	if entry.bought:
 		draw_string(font, c + Vector2(-11, 3), "SOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, SOLD)
 	var name_text := String(item.name).to_upper()
-	var nw := font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 7).x
+	var name_fs := PlayerPowerUps.fit_font_size(name_text.replace(" ", "_"), rect.size.x, 7, 5)
+	var nw := font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, name_fs).x
 	draw_string(font, Vector2(rect.get_center().x - nw * 0.5, rect.position.y + SHAPE_SIZE + 13), name_text,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 7, GOLD if selected else TEXT)
+		HORIZONTAL_ALIGNMENT_LEFT, -1, name_fs, GOLD if selected else TEXT)
 	var price := "BOUGHT" if entry.bought else "$ %d" % int(item.cost)
 	var pw := font.get_string_size(price, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
 	draw_string(font, Vector2(rect.get_center().x - pw * 0.5, rect.end.y), price, HORIZONTAL_ALIGNMENT_LEFT, -1, 8,
@@ -631,9 +675,45 @@ func _draw_item_tip(slot: Dictionary, font: Font) -> void:
 	draw_rect(box, Color(0.03, 0.03, 0.08, 0.97), true)
 	draw_rect(Rect2(box.position, Vector2(TIP_W, 3)), color, true)
 	draw_rect(box, Color(color, 0.9), false, 1.0)
-	draw_string(font, pos + Vector2(6, 15), title, HORIZONTAL_ALIGNMENT_LEFT, TIP_W - 12, 8, color)
+	var title_size := 8
+	while title_size > 5 and font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > TIP_W - 12:
+		title_size -= 1
+	draw_string(font, pos + Vector2(6, 15), title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size, color)
 	for i in lines.size():
 		draw_string(font, pos + Vector2(6, 27 + i * 10.0), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 7, TEXT)
+
+
+const NOTE_W := 80.0
+
+func _status_notes_size(notes: Array, font: Font) -> Vector2:
+	var h := 0.0
+	for note: Dictionary in notes:
+		h += 14.0 + _wrap_lines(font, String(note.text), NOTE_W - 8.0, 6).size() * 8.0 + 3.0
+	return Vector2(NOTE_W, maxf(h - 3.0, 0.0))
+
+
+func _draw_status_notes(notes: Array, anchor: Rect2, font: Font) -> void:
+	"""Small boxes explaining the statuses a power-up involves, stacked
+	(with a gap, never overlapping) to the right of `anchor`, or to its left
+	if there's no room on the right."""
+	if notes.is_empty():
+		return
+	var total := _status_notes_size(notes, font)
+	var x := anchor.end.x + 4.0
+	if x + NOTE_W > size.x - 2.0:
+		x = anchor.position.x - NOTE_W - 4.0
+	x = clampf(x, 2.0, size.x - NOTE_W - 2.0)
+	var y := clampf(anchor.position.y, 2.0, maxf(size.y - total.y - 2.0, 2.0))
+	for note: Dictionary in notes:
+		var lines := _wrap_lines(font, String(note.text), NOTE_W - 8.0, 6)
+		var h := 14.0 + lines.size() * 8.0
+		var box := Rect2(x, y, NOTE_W, h)
+		draw_rect(box, Color(0.03, 0.03, 0.08, 0.97), true)
+		draw_rect(box, note.color, false, 1.0)
+		draw_string(font, Vector2(x + 4, y + 9), String(note.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 7, note.color)
+		for i in lines.size():
+			draw_string(font, Vector2(x + 4, y + 17 + i * 8.0), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 6, TEXT)
+		y += h + 3.0
 
 
 func _wrap_lines(font: Font, text: String, max_width: float, font_size: int) -> Array:
@@ -670,10 +750,13 @@ func _draw_picker(font: Font) -> void:
 	var options: Array = _picker.options
 	var entry: Dictionary = bottom[int(_picker.bottom_index)]
 	var item: Dictionary = entry.item
-	var w := minf(size.x - 40.0, 260.0)
 	var rows := mini(options.size(), PICKER_ROWS)
 	# Description of the highlighted power-up (and what its next level gives).
 	var hp: Dictionary = options[clampi(int(_picker.cursor), 0, options.size() - 1)]
+	# Leave room beside the list for its status notes, so they never cover it.
+	var hp_notes: Array = PlayerPowerUps.status_notes(hp)
+	var notes_room := (NOTE_W + 6.0) if not hp_notes.is_empty() else 0.0
+	var w := minf(size.x - 40.0 - notes_room, 260.0)
 	var desc := String(hp.get("description", ""))
 	var next_summary := _next_level_summary(hp)
 	if next_summary != "":
@@ -681,11 +764,14 @@ func _draw_picker(font: Font) -> void:
 	var desc_lines := _wrap_lines(font, desc, w - 16, 7)
 	var desc_h := 8.0 + desc_lines.size() * 10.0
 	var h := 40.0 + rows * PICKER_ROW_H + desc_h
-	var box := Rect2((size.x - w) * 0.5, (size.y - h) * 0.5, w, h)
+	var box := Rect2((size.x - w - notes_room) * 0.5, (size.y - h) * 0.5, w, h)
 	draw_rect(box, BOX, true)
 	draw_rect(box, GOLD, false, 2.0)
-	draw_string(font, box.position + Vector2(8, 14), "%s - $ %d" % [String(item.name).to_upper(), int(item.cost)],
-		HORIZONTAL_ALIGNMENT_LEFT, w - 16, 9, GOLD)
+	var ptitle := "%s - $ %d" % [String(item.name).to_upper(), int(item.cost)]
+	var ptitle_size := 9
+	while ptitle_size > 6 and font.get_string_size(ptitle, HORIZONTAL_ALIGNMENT_LEFT, -1, ptitle_size).x > w - 16:
+		ptitle_size -= 1
+	draw_string(font, box.position + Vector2(8, 14), ptitle, HORIZONTAL_ALIGNMENT_LEFT, -1, ptitle_size, GOLD)
 	draw_string(font, box.position + Vector2(8, h - 6), "J/Space: pick    Left/Esc: cancel",
 		HORIZONTAL_ALIGNMENT_LEFT, w - 16, 7, SUBTEXT)
 	# Description area, under the list.
@@ -694,6 +780,7 @@ func _draw_picker(font: Font) -> void:
 	for i in desc_lines.size():
 		draw_string(font, Vector2(box.position.x + 8, dy + 11.0 + i * 10.0), desc_lines[i],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 7, TEXT)
+	_draw_status_notes(hp_notes, box, font)
 
 	# Keep the highlighted row in view.
 	var cur := int(_picker.cursor)
@@ -716,7 +803,11 @@ func _draw_picker(font: Font) -> void:
 			draw_rect(row, Color(GOLD, 0.2), true)
 		var color := PlayerPowerUps.get_accent_color_for_powerup_id(pid)
 		draw_rect(Rect2(row.position + Vector2(3, 3), Vector2(6, 6)), color, true)
-		draw_string(font, row.position + Vector2(13, 9), String(p.get("name", "?")), HORIZONTAL_ALIGNMENT_LEFT, w - 70, 8,
+		var pname := String(p.get("name", "?"))
+		var pname_size := 8
+		while pname_size > 5 and font.get_string_size(pname, HORIZONTAL_ALIGNMENT_LEFT, -1, pname_size).x > w - 72:
+			pname_size -= 1
+		draw_string(font, row.position + Vector2(13, 9), pname, HORIZONTAL_ALIGNMENT_LEFT, -1, pname_size,
 			GOLD if i == cur else TEXT)
 		var lv: int = Stats.get_run_powerup_level(pid)
 		var to_text := "Lv %d -> %d" % [lv, lv + 1] if lv > 0 else "New"
