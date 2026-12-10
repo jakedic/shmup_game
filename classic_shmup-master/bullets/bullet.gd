@@ -375,17 +375,9 @@ func handle_enemy_collision(area: Area2D):
 		if is_first_hit:
 			_release_pollen_cone(hit_position, area)
 		
-		# Pollination: maybe travel on to another enemy, or deal bonus damage
-		# (see PollinatedStatus.resolve_bullet_hit()). A bounce doesn't use up
-		# pierce / penetration - the bullet just heads for the next enemy.
-		if was_pollinated:
-			var targets: Array = PollinatedStatus.resolve_bullet_hit(area, hit_position, damage, enemy_died)
-			if not targets.is_empty():
-				# Spore Scatter: one extra shot per extra target, from here.
-				for i in range(1, targets.size()):
-					_spawn_split_shot(hit_position, targets[i])
-				_start_pollen_bounce(targets[0])
-				return
+		# (Pollinated shots used to bounce on to the next enemy here - removed
+		# 2026-12-10; pollination is now +50% damage taken, see
+		# status_effects/pollinated_status.gd.)
 		
 		# A status that blocks pierce consumption (e.g. pollinated) means
 		# this hit is free: damage already applied above, but the bullet

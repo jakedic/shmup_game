@@ -65,6 +65,10 @@ const FULL_CHARGE_INVINCIBILITY_ENABLED := false
 const FULL_CHARGE_INVINCIBILITY := 1.0
 
 
+# The charged shot charges (and so fires) this much faster (2026-12-10: +30%).
+const CHARGE_SPEED_MULT := 1.3
+
+
 static func effective_charge_duration(player: Player) -> float:
 	"""How long the charge takes right now. Scales with fire rate (not shot
 	speed): at the default shot cooldown (Stats default "player"/
@@ -74,8 +78,8 @@ static func effective_charge_duration(player: Player) -> float:
 	var reference: float = float(Stats.default_stats["player"]["shoot_cooldown"])
 	var current: float = maxf(float(Stats.get_stat("player", "shoot_cooldown")), 0.05)
 	if reference <= 0.0:
-		return player.charge_shot_duration
-	return player.charge_shot_duration * current / reference
+		return player.charge_shot_duration / CHARGE_SPEED_MULT
+	return player.charge_shot_duration * current / reference / CHARGE_SPEED_MULT
 
 static func _update_charge(player: Player, delta: float) -> void:
 	var duration := effective_charge_duration(player)
@@ -175,11 +179,37 @@ static func _spawn_charged_bullet(player: Player) -> bool:
 	# numbers in transform_yellow() and both automatically match.
 	PlayerShooting.configure_bullet(bullet)
 
+	# Look: a stinger (placeholder black triangle - StingerLook below)
+	# instead of the beam sprite. The bullet rotates to face where it's
+	# flying, so the triangle always points forward.
+	var sprite := bullet.get_node_or_null("Sprite2D")
+	if sprite:
+		sprite.visible = false
+	bullet.add_child(StingerLook.new())
+
 	if bullet.has_method("start"):
 		bullet.start(PlayerShooting.muzzle(player))
 
 	player.player_shot.emit(bullet)
 	return true
+
+
+class StingerLook extends Node2D:
+	## Placeholder art for the yellow form's charged shot: a black triangle
+	## pointing up (the bullet's forward), with a thin yellow edge so it
+	## still shows against the dark background. Swap for real art later.
+	const HALF_WIDTH := 2.5
+	const LENGTH := 11.0
+	const FILL := Color(0, 0, 0)
+	const EDGE := Color(1.0, 0.85, 0.2, 0.9)
+
+	func _draw() -> void:
+		var tip := Vector2(0, -LENGTH * 0.5)
+		var left := Vector2(-HALF_WIDTH, LENGTH * 0.5)
+		var right := Vector2(HALF_WIDTH, LENGTH * 0.5)
+		var pts := PackedVector2Array([tip, right, left])
+		draw_colored_polygon(pts, FILL)
+		draw_polyline(PackedVector2Array([tip, right, left, tip]), EDGE, 1.0)
 
 static func _fire_pollen_puff(player: Player) -> void:
 	"""Consolation prize for releasing the charge shot too early: a larger,

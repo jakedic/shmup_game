@@ -65,7 +65,7 @@ var squad_controlled: bool = false
 # own StatusEffectHandler. See status_effects/status_effect_handler.gd.
 var status_effects: Dictionary = {}
 # Leftover fraction from status damage multipliers (see take_damage()),
-# shared by all enemies so the +25% evens out across a fight.
+# shared by all enemies so the +50% evens out across a fight.
 static var _susceptibility_carry: float = 0.0
 # The `context` this enemy died with (see take_damage()/die()) - e.g.
 # {"source": "bubble_pop"}. Set just before `died` is emitted, so a
@@ -353,7 +353,7 @@ func take_damage(damage_amount: int = 1, context: Dictionary = {}) -> bool:
 			return false
 
 	# Status effects that make the enemy take more (or less) damage, e.g.
-	# pollinated = +25% (status_effects/pollinated_status.gd). Health is whole
+	# pollinated = +50% (status_effects/pollinated_status.gd). Health is whole
 	# numbers, so the fraction carries over between hits (average is exact:
 	# 1 damage x1.25 -> 1,1,1,2...).
 	var susceptibility := 1.0

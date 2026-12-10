@@ -109,12 +109,12 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		# Only offered once the player owns a pollen source (see
 		# POLLINATION_SOURCE_POWERUP_IDS) - it does nothing without one.
 		"requires_pollination_source": true,
-		"name": "Pollen Reach",
-		"description": "Shots that hit a pollinated enemy can bounce to enemies farther away.",
+		"name": "Weakening Dust",
+		"description": "Pollinated enemies become even more susceptible to damage.",
 		"levels": [
-			{"summary": "Bounce range x1.25 (50px)", "stats": {"pollen": {"bounce_radius_mult": {"op": "set", "value": 1.25}}}},
-			{"summary": "Bounce range x1.5 (60px)", "stats": {"pollen": {"bounce_radius_mult": {"op": "set", "value": 1.5}}}},
-			{"summary": "Bounce range x1.75 (70px)", "stats": {"pollen": {"bounce_radius_mult": {"op": "set", "value": 1.75}}}},
+			{"summary": "Pollinated: +55% damage taken", "stats": {"pollen": {"pollinated_damage_bonus": {"op": "set", "value": 0.55}}}},
+			{"summary": "Pollinated: +60% damage taken", "stats": {"pollen": {"pollinated_damage_bonus": {"op": "set", "value": 0.60}}}},
+			{"summary": "Pollinated: +65% damage taken", "stats": {"pollen": {"pollinated_damage_bonus": {"op": "set", "value": 0.65}}}},
 		],
 	},
 	{
@@ -122,12 +122,12 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		# Only offered once the player owns a pollen source (see
 		# POLLINATION_SOURCE_POWERUP_IDS) - it does nothing without one.
 		"requires_pollination_source": true,
-		"name": "Spore Scatter",
-		"description": "When a shot bounces off a pollinated enemy, extra shots also fly out to other enemies in range.",
+		"name": "Widespread Powder",
+		"description": "The residue left behind by destroyed pollinated enemies covers a greater area.",
 		"levels": [
-			{"summary": "+1 extra shot", "stats": {"pollen": {"extra_bounce_shots": {"op": "set", "value": 1}}}},
-			{"summary": "+2 extra shots", "stats": {"pollen": {"extra_bounce_shots": {"op": "set", "value": 2}}}},
-			{"summary": "+3 extra shots", "stats": {"pollen": {"extra_bounce_shots": {"op": "set", "value": 3}}}},
+			{"summary": "Death residue x1.25 size", "stats": {"pollen": {"death_residue_mult": {"op": "set", "value": 1.25}}}},
+			{"summary": "Death residue x1.5 size", "stats": {"pollen": {"death_residue_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Death residue x1.75 size", "stats": {"pollen": {"death_residue_mult": {"op": "set", "value": 1.75}}}},
 		],
 	},
 	{
@@ -135,9 +135,11 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		"name": "Safe Landing",
 		"description": "You stay invulnerable for a moment after landing a jump.",
 		"levels": [
-			{"summary": "0.5s after landing", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 0.5}}}},
-			{"summary": "0.75s after landing", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 0.75}}}},
-			{"summary": "1s after landing", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 1.0}}}},
+			# Values are before the default x2 invulnerability (stats.gd
+			# "invincibility_mult"), so these last 1s / 1.5s / 2s.
+			{"summary": "1s after landing", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 0.5}}}},
+			{"summary": "1.5s after landing", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 0.75}}}},
+			{"summary": "2s after landing", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 1.0}}}},
 		],
 	},
 	{
@@ -145,19 +147,21 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		"name": "Bubble Guard",
 		"description": "You become invulnerable for a moment every time a bubble bounces off you.",
 		"levels": [
-			{"summary": "0.5s per bounce", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 0.5}}}},
-			{"summary": "0.75s per bounce", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 0.75}}}},
-			{"summary": "1s per bounce", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 1.0}}}},
+			# Before the default x2 (see Safe Landing): 1s / 1.5s / 2s.
+			{"summary": "1s per bounce", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 0.5}}}},
+			{"summary": "1.5s per bounce", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 0.75}}}},
+			{"summary": "2s per bounce", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 1.0}}}},
 		],
 	},
 	{
 		"id": "yellow_second_wind",
 		"name": "Second Wind",
-		"description": "You stay invulnerable for longer after getting hit (normally 1s).",
+		"description": "You stay invulnerable for longer after getting hit (normally 2s).",
 		"levels": [
-			{"summary": "1.5s after a hit", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 1.5}}}},
-			{"summary": "2s after a hit", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 2.0}}}},
-			{"summary": "2.5s after a hit", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 2.5}}}},
+			# Before the default x2 (see Safe Landing): 3s / 4s / 5s.
+			{"summary": "3s after a hit", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 1.5}}}},
+			{"summary": "4s after a hit", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 2.0}}}},
+			{"summary": "5s after a hit", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 2.5}}}},
 		],
 	},
 	{
@@ -166,11 +170,11 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		# INVULNERABILITY_SOURCE_POWERUP_IDS).
 		"requires_invulnerability_source": true,
 		"name": "Stinger",
-		"description": "While invulnerable, enemies you touch take damage, and your jump cooldown pauses. All your invulnerability lasts longer.",
+		"description": "While invulnerable, your stings do more damage to the enemies you touch.",
 		"levels": [
-			{"summary": "Invulnerability x2", "stats": {"player": {"has_stinger": {"op": "set", "value": true}, "invincibility_mult": {"op": "set", "value": 2.0}}}},
-			{"summary": "Invulnerability x2.5", "stats": {"player": {"has_stinger": {"op": "set", "value": true}, "invincibility_mult": {"op": "set", "value": 2.5}}}},
-			{"summary": "Invulnerability x3", "stats": {"player": {"has_stinger": {"op": "set", "value": true}, "invincibility_mult": {"op": "set", "value": 3.0}}}},
+			{"summary": "Sting damage x1.5", "stats": {"player": {"stinger_damage_mult": {"op": "set", "value": 1.5}}}},
+			{"summary": "Sting damage x2", "stats": {"player": {"stinger_damage_mult": {"op": "set", "value": 2.0}}}},
+			{"summary": "Sting damage x2.5", "stats": {"player": {"stinger_damage_mult": {"op": "set", "value": 2.5}}}},
 		],
 	},
 	{
@@ -1465,7 +1469,7 @@ static func with_level_info(powerup: Dictionary, level: int) -> Dictionary:
 ## power-up involves from its name/description.
 const STATUS_NOTES := [
 	{"key": "pollinated", "match": "pollinat", "name": "POLLINATED", "color": Color(1.0, 0.85, 0.25),
-		"text": "Takes 25% more damage. Shots that hit it may bounce to a nearby enemy."},
+		"text": "Takes 50% more damage. Leaves a small patch of pollen when it dies."},
 	{"key": "sticky", "match": "sticky", "name": "STICKY", "color": Color(1.0, 0.6, 0.15),
 		"text": "Moves 40% slower for 4s (bosses 20%)."},
 	{"key": "seeded", "match": "seed", "name": "SEEDED", "color": Color(0.95, 0.95, 0.95),

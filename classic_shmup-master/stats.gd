@@ -103,11 +103,14 @@ var default_stats: Dictionary = {
 		# Seconds of blinking invulnerability after taking a hit
 		# (PlayerHealth.start_hit_invincibility()). Raised by Second Wind.
 		"hit_invincibility_duration": 1.0,
-		# Stinger power-up (player/player_stinger.gd): sting enemies you touch
-		# while invulnerable, jump cooldown pauses meanwhile, and every
-		# invulnerability lasts invincibility_mult x as long (2 / 2.5 / 3).
-		"has_stinger": false,
-		"invincibility_mult": 1.0,
+		# Stinger (player/player_stinger.gd) - ON BY DEFAULT since 2026-12-10:
+		# sting enemies you touch while invulnerable, jump cooldown pauses
+		# meanwhile, and every invulnerability lasts invincibility_mult x as
+		# long (2 by default; the Stinger power-up's levels set 2 / 2.5 / 3).
+		"has_stinger": true,
+		"invincibility_mult": 2.0,
+		# Stinger power-up: sting damage is multiplied by this (1.5 / 2 / 2.5).
+		"stinger_damage_mult": 1.0,
 		# Pollen Haven (player/player_pollen_haven.gd): invulnerable while
 		# standing in pollen residue, plus haven_linger seconds after leaving.
 		"has_pollen_haven": false,
@@ -241,15 +244,15 @@ var default_stats: Dictionary = {
 		"trail_duration_mult": 0.0,
 		"jump_pop_residue_mult": 0.0,
 		"bubble_trail_duration_mult": 0.0,
-		# Pollination bounce (status_effects/pollinated_status.gd):
-		#   bounce_radius_mult - multiplier on the bounce search radius
-		#                        (normally 50% of the bubble pop radius).
-		#                        Raised by the Pollen Reach power-up.
-		#   extra_bounce_shots - how many ADDITIONAL shots fly out to other
-		#                        enemies in range when a bounce happens.
-		#                        Raised by the Spore Scatter power-up.
-		"bounce_radius_mult": 1.0,
-		"extra_bounce_shots": 0,
+		# Pollination (status_effects/pollinated_status.gd):
+		#   pollinated_damage_bonus - extra damage pollinated enemies take
+		#                             (0.5 = +50%). Weakening Dust raises it
+		#                             to 0.55 / 0.6 / 0.65.
+		#   death_residue_mult      - size of the pollen patch a pollinated
+		#                             enemy leaves when it dies. Widespread
+		#                             Powder: 1.25 / 1.5 / 1.75.
+		"pollinated_damage_bonus": 0.5,
+		"death_residue_mult": 1.0,
 	},
 	# Larger, slow "pollen puff" fired straight from the ship when the
 	# player releases the yellow form's charge shot BEFORE it's fully

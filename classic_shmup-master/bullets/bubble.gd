@@ -1062,6 +1062,10 @@ func _on_area_entered(area: Area2D):
 			var charged_damage := PlayerPowerUps.whole_damage("bubble_charged",
 				float(Stats.get_stat("bubble", "charged_damage")))
 			area.take_damage(charged_damage, {"source": _charge_source})
+			# Level mission: "Hit N enemies with a charged bubble".
+			var level = GameShell.current_scene()
+			if level and level.has_method("mission_progress"):
+				level.mission_progress("charged_hits")
 			if _shot_charged:
 				_use_shot_charge()
 		# Test option: bounce off enemies like off the stage walls.

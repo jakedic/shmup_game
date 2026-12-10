@@ -55,7 +55,7 @@ func on_owner_damaged(_enemy: BaseEnemy, _amount: int, _context: Dictionary) -> 
 
 ## Multiplier on damage the enemy takes while it has this status (1.0 =
 ## unchanged). BaseEnemy.take_damage() multiplies every hit by this for each
-## status the enemy has - e.g. pollinated returns 1.25 (25% more damage).
+## status the enemy has - e.g. pollinated returns 1.5 (50% more damage).
 func damage_taken_mult() -> float:
 	return 1.0
 

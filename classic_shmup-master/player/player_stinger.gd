@@ -1,9 +1,9 @@
-## "Stinger" yellow power-up (player/player_powerups.gd - yellow_stinger).
-## Only offered once the player owns an invulnerability power-up (Safe
-## Landing / Bubble Guard / Second Wind - see
-## PlayerPowerUps.INVULNERABILITY_SOURCE_POWERUP_IDS).
+## Stinger - ON BY DEFAULT since 2026-12-10 (Stats "player"/"has_stinger"
+## starts true, stats.gd). The Stinger power-up (yellow_stinger) multiplies
+## the sting damage (Stats "player"/"stinger_damage_mult" 1.5 / 2 / 2.5;
+## fractions are averaged over stings).
 ##
-## While it's owned (Stats "player"/"has_stinger"):
+## While Stats "player"/"has_stinger" is on:
 ##   - every enemy the ship overlaps while invulnerable takes DAMAGE every
 ##     TICK_INTERVAL seconds,
 ##   - the jump cooldown timer is paused for as long as the ship is
@@ -62,7 +62,12 @@ static func update(player: Player, delta: float) -> void:
 		var left: float = float(next.get(id, 0.0)) - delta
 		if left <= 0.0:
 			if enemy.has_method("take_damage"):
-				enemy.take_damage(DAMAGE, {"source": "stinger"})
+				# Stinger power-up: x1.5 / x2 / x2.5 sting damage (fractions
+				# averaged over stings).
+				var mult := maxf(float(Stats.get_stat("player", "stinger_damage_mult")), 1.0)
+				var dmg := PlayerPowerUps.whole_damage("stinger", DAMAGE * mult)
+				if dmg > 0:
+					enemy.take_damage(dmg, {"source": "stinger"})
 			elif enemy.has_method("explode"):
 				enemy.explode()
 			left = TICK_INTERVAL
