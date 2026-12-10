@@ -962,6 +962,60 @@ static func get_powerups_for_enemy_type(enemy_type: String) -> Array:
 	return POWERUPS_BY_ENEMY_TYPE.get(enemy_type, [])
 
 
+# ===== LOCKED BY PERMANENT UPGRADES (upgrades.gd) =====
+# These power-ups never come up at random (power bubbles, shop cards and
+# packs) until the permanent upgrade next to them is bought - the Bee / Hive
+# / Flower Powerup Expansions and the Fusion Powers. Numbers are the "ID"
+# column of the Color Powerups Sheets tab.
+const UPGRADE_LOCKS := {
+	# Bee Powerup Expansion 1 (22, 25-28)
+	"yellow_pollen_haven": "bee_expansion_1",
+	"yellow_safe_landing": "bee_expansion_1",
+	"yellow_bubble_guard": "bee_expansion_1",
+	"yellow_second_wind": "bee_expansion_1",
+	"yellow_stinger": "bee_expansion_1",
+	# Bee Powerup Expansion 2 (29-31)
+	"yellow_long_shot": "bee_expansion_2",
+	"yellow_bullseye": "bee_expansion_2",
+	"yellow_heavy_rounds": "bee_expansion_2",
+	# Hive Powerup Expansion 1 (38-42)
+	"hive_flies": "hive_expansion_1",
+	"hive_stockpile": "hive_expansion_1",
+	"hive_structural_burst": "hive_expansion_1",
+	"hive_waxy_reconstruction": "hive_expansion_1",
+	"hive_power_comb": "hive_expansion_1",
+	# Hive Powerup Expansion 2 (43-45)
+	"hive_architectural_integrity": "hive_expansion_2",
+	"hive_fabrication": "hive_expansion_2",
+	"hive_bullet_shield": "hive_expansion_2",
+	# Flower Powerup Expansion 1 (54-58)
+	"white_photosynthesis": "flower_expansion_1",
+	"white_rebirth_budding": "flower_expansion_1",
+	"white_jumping_bloom": "flower_expansion_1",
+	"white_bubble_bloom": "flower_expansion_1",
+	"white_speedy_synthesis": "flower_expansion_1",
+	# Flower Powerup Expansion 2 (59-61)
+	"white_bombastic_burst": "flower_expansion_2",
+	"white_meticulous_mending": "flower_expansion_2",
+	"white_sequential_shot": "flower_expansion_2",
+	# Fusion Powers (62-64)
+	"cross_pollen_sticky": "fusion_cross_pollen_sticky",
+	"cross_pollen_seed": "fusion_cross_pollen_seed",
+	"cross_sticky_seed": "fusion_cross_sticky_seed",
+}
+
+
+static func is_locked(powerup_id: String) -> bool:
+	"""True if a permanent upgrade still has to be bought before this
+	power-up can come up at random. Nothing is locked in Test-menu launches."""
+	var upgrade_id: String = UPGRADE_LOCKS.get(powerup_id, "")
+	if upgrade_id == "":
+		return false
+	if load("res://test_options.gd").launched_from_test_menu:
+		return false
+	return GameProgress.get_upgrade_level(upgrade_id) <= 0
+
+
 static func get_available_powerups_for_enemy_type(enemy_type: String) -> Array:
 	"""Same as get_powerups_for_enemy_type(), but filtered down to power-ups
 	the player is currently eligible to receive (e.g. excludes
@@ -970,6 +1024,8 @@ static func get_available_powerups_for_enemy_type(enemy_type: String) -> Array:
 	var pool: Array = get_powerups_for_enemy_type(enemy_type)
 	var available: Array = []
 	for powerup: Dictionary in pool:
+		if is_locked(powerup.get("id", "")):
+			continue
 		if powerup.get("requires_pollination_source", false) and not _player_has_pollination_source():
 			continue
 		if powerup.get("requires_invulnerability_source", false) and not _player_owns_any(INVULNERABILITY_SOURCE_POWERUP_IDS):
@@ -1102,6 +1158,8 @@ static func get_available_cross_powerups(combined_types: Array) -> Array:
 		if pair.size() != 2 or not combined_types.has(pair[0]) or not combined_types.has(pair[1]):
 			continue
 		if not _cross_eligible(powerup) or is_maxed(powerup.get("id", "")):
+			continue
+		if is_locked(powerup.get("id", "")):
 			continue
 		out.append(powerup)
 	return out
@@ -1296,9 +1354,14 @@ static func grant_for_level(powerup_id: String, levels: int = 1) -> void:
 
 
 static func fusion_levels() -> int:
-	"""How many levels a power-up from combining two bubbles gives: 1, or 2
-	when the Lucky Fusion permanent upgrade's chance comes up (upgrades.gd)."""
-	var chance: float = load("res://upgrades.gd").fusion_double_chance()
+	"""How many levels a power-up from combining two bubbles gives: 1, or 3
+	when the Elite Equipment permanent upgrade's chance comes up, or 2 when
+	Rare Resources' does (upgrades.gd). Capped at the power-up's max level."""
+	var upgrades = load("res://upgrades.gd")
+	var triple: float = upgrades.fusion_triple_chance()
+	if triple > 0.0 and randf() < triple:
+		return 3
+	var chance: float = upgrades.fusion_double_chance()
 	return 2 if chance > 0.0 and randf() < chance else 1
 
 
@@ -1334,6 +1397,22 @@ static func grant_for_run(powerup_id: String) -> void:
 		Stats.add_leveled_powerup(powerup_id, true)
 	else:
 		Stats.choose_run_powerup(powerup_id, powerup.get("stats", {}))
+
+
+static func grant_for_run_to_level(powerup_id: String, target_level: int) -> void:
+	"""Shop rare / limited-edition packs: keep this power-up for the run at
+	(at least) `target_level` (capped at its max level). Already at or above
+	it -> still +1 level. Plain power-ups just stack another copy."""
+	var powerup := get_powerup_by_id(powerup_id)
+	if powerup.is_empty():
+		push_warning("grant_for_run_to_level: unknown power-up id '%s'" % powerup_id)
+		return
+	if not is_leveled(powerup):
+		Stats.choose_run_powerup(powerup_id, powerup.get("stats", {}))
+		return
+	var target := mini(target_level, get_max_level(powerup))
+	var amount := maxi(target - Stats.get_run_powerup_level(powerup_id), 1)
+	Stats.add_leveled_powerup(powerup_id, true, amount)
 
 
 static func keep_for_run_from_level(powerup_id: String) -> void:

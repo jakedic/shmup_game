@@ -149,6 +149,8 @@ static func absorb_complete(player: Player, hit_enemy_type: String) -> void:
 	_end_absorb_freeze(player)
 	if hit_enemy_type:
 		player.current_form = hit_enemy_type
+		# Lifetime count for permanent upgrade requirements (upgrades.gd).
+		GameProgress.add_stat("transforms_" + hit_enemy_type)
 
 		# Call the corresponding transformation function
 		var transform_func_name = PlayerTransformations.get_transformation_function_name(hit_enemy_type)

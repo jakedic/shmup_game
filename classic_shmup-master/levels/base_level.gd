@@ -1112,9 +1112,11 @@ func _offer_run_powerup_choice() -> void:
 	else:
 		for powerup_id in earned_ids:
 			offered_powerups.append(PlayerPowerUps.get_powerup_by_id(powerup_id))
-		var gray_powerup: Dictionary = PlayerPowerUps.get_random_gray_powerup(earned_ids)
-		if not gray_powerup.is_empty():
-			offered_powerups.append(gray_powerup)
+		# The bonus gray card needs the Auto-Enhancements permanent upgrade.
+		if load("res://upgrades.gd").owns("auto_enhance"):
+			var gray_powerup: Dictionary = PlayerPowerUps.get_random_gray_powerup(earned_ids)
+			if not gray_powerup.is_empty():
+				offered_powerups.append(gray_powerup)
 
 	# Tag each card with the level picking it gives you - every level picked
 	# up this level counts (collected twice -> "LV 2/3"), see
@@ -1150,6 +1152,10 @@ func _unique_collected_powerup_ids() -> Array:
 	return unique_ids
 
 func _on_run_powerup_chosen(powerup: Dictionary) -> void:
+	# The bonus gray card (not picked up this level) counts as getting a
+	# power-up for the permanent upgrade requirements.
+	if not Stats.collected_powerups.has(powerup.get("id", "")):
+		GameProgress.record_powerup_acquired(powerup.get("id", ""))
 	# Keeps every level picked up this level, not just +1.
 	PlayerPowerUps.keep_for_run_from_level(powerup.get("id", ""))
 	# Drop everything else picked up this level right away - from the ship's

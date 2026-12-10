@@ -535,6 +535,18 @@ func remove_powerup_completely(powerup_id: String) -> void:
 	powerup_levels_changed.emit()
 
 
+func lower_run_powerup_level(powerup_id: String) -> void:
+	"""The shop's Recycler: drop a power-up kept for the run by one level.
+	At level 1 (or a plain, non-leveled power-up) it's lost entirely."""
+	var lv := int(leveled_run_levels.get(powerup_id, 0))
+	if lv <= 1:
+		remove_powerup_completely(powerup_id)
+		return
+	leveled_run_levels[powerup_id] = lv - 1
+	recompute_all()
+	powerup_levels_changed.emit()
+
+
 func count_powerup_copies(powerup_id: String) -> int:
 	"""How many stacked copies of a plain (non-leveled) power-up the player
 	has right now, run + this level. Used by the test picker's HAVE column."""

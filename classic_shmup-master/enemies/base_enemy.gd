@@ -466,6 +466,9 @@ func die(context: Dictionary = {}):
 	# Loaded at runtime rather than preloaded to keep base_enemy.gd free of
 	# load-order loops with the player scripts.
 	load("res://player/player_honey_powers.gd").on_enemy_died(self)
+	# Lifetime kill counts for permanent upgrade requirements (upgrades.gd).
+	if has_method("get_enemy_type"):
+		GameProgress.add_stat("kills_" + String(call("get_enemy_type")))
 	# Level missions that count kills ("destroy enemies by popping a bubble").
 	var level = GameShell.current_scene()
 	if level and level.has_method("mission_on_enemy_killed"):

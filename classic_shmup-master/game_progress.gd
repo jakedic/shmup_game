@@ -22,6 +22,7 @@
 extends Node
 
 const TestOptions := preload("res://test_options.gd")
+const Upgrades := preload("res://upgrades.gd")
 
 const START_ID := 0
 const END_ID := 7
@@ -74,6 +75,20 @@ var upgrade_levels: Dictionary = {}
 # Extra requirements upgrades can ask for on top of medals (e.g. secondary
 # missions - see upgrades.gd). Ids of the ones completed. None exist yet.
 var completed_requirements: Array = []
+# Lifetime counts the permanent upgrades' requirements check (stat name ->
+# count, e.g. "kills_yellow" -> 37). Every name is listed at the top of
+# upgrades.gd. Only counted during a run (add_stat()); saved; New Game resets.
+var lifetime_stats: Dictionary = {}
+var _stats_dirty := false
+
+# Per run: power-ups that have already counted toward powerups_lv2 /
+# powerups_lv3 this run (so one power-up only counts once each per run).
+var _run_reached_lv2: Dictionary = {}
+var _run_reached_lv3: Dictionary = {}
+# Per run: Mechanical Rebirth lives used, and $ spent toward the next Bogo
+# Pogo free item.
+var extra_lives_used: int = 0
+var bogo_spent: int = 0
 
 signal medals_changed(total: int)
 
@@ -111,6 +126,107 @@ var run_health_fraction: float = -1.0
 func _ready() -> void:
 	_build_graph()
 	load_game()
+	# Deferred so the Stats autoload is surely in the tree.
+	_connect_stat_signals.call_deferred()
+
+
+func _connect_stat_signals() -> void:
+	Stats.powerup_collected.connect(_on_powerup_collected)
+	Stats.powerup_levels_changed.connect(_check_powerup_levels)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _stats_dirty:
+		save_game()
+
+
+# ---------- Lifetime stats (permanent upgrade requirements) ----------
+
+func get_stat(key: String) -> int:
+	return int(lifetime_stats.get(key, 0))
+
+
+func add_stat(key: String, amount: int = 1) -> void:
+	"""Count toward a lifetime stat (see upgrades.gd). Only during a real
+	run - the Test menu and tutorial replays don't count. Saved at the next
+	level end / shop exit / run end."""
+	if not run_active or amount <= 0 or TestOptions.launched_from_test_menu:
+		return
+	lifetime_stats[key] = get_stat(key) + amount
+	_stats_dirty = true
+
+
+static func powerup_color(powerup_id: String) -> String:
+	"""yellow / hive / flower / gray / cross ("" if unknown)."""
+	for p: Dictionary in PlayerPowerUps.GRAY_POWERUPS:
+		if p.get("id", "") == powerup_id:
+			return "gray"
+	for p: Dictionary in PlayerPowerUps.CROSS_POWERUPS:
+		if p.get("id", "") == powerup_id:
+			return "cross"
+	return PlayerPowerUps.get_enemy_type_for_powerup_id(powerup_id)
+
+
+func record_powerup_acquired(powerup_id: String) -> void:
+	"""A power-up was gained (counts toward powerups_<color>). Level pickups
+	are counted automatically (Stats.powerup_collected); the shop and the
+	end-of-level bonus card call this."""
+	var color := powerup_color(powerup_id)
+	if color != "":
+		add_stat("powerups_" + color)
+
+
+func _on_powerup_collected(powerup_id: String) -> void:
+	record_powerup_acquired(powerup_id)
+
+
+func _check_powerup_levels() -> void:
+	"""powerups_lv2 / powerups_lv3: a power-up reaching level 2 / 3 (once
+	each per power-up per run)."""
+	if not run_active:
+		return
+	var ids := {}
+	for id in Stats.leveled_run_levels:
+		ids[id] = true
+	for id in Stats.leveled_level_levels:
+		ids[id] = true
+	for id in ids:
+		var lv: int = Stats.get_powerup_level(String(id))
+		if lv >= 2 and not _run_reached_lv2.has(id):
+			_run_reached_lv2[id] = true
+			add_stat("powerups_lv2")
+		if lv >= 3 and not _run_reached_lv3.has(id):
+			_run_reached_lv3[id] = true
+			add_stat("powerups_lv3")
+
+
+func use_extra_life() -> bool:
+	"""Mechanical Rebirth: the ship just hit 0 health. True (and one life
+	used) if there's an extra life left this run."""
+	if not run_active or extra_lives_used >= Upgrades.extra_lives():
+		return false
+	extra_lives_used += 1
+	return true
+
+
+func extra_lives_left() -> int:
+	return maxi(Upgrades.extra_lives() - extra_lives_used, 0) if run_active else 0
+
+
+func record_shop_spend(amount: int) -> int:
+	"""Money spent in the shop. Counts toward shop_spent, and toward Bogo
+	Pogo (if bought): returns how many free items that spend just earned."""
+	if not run_active or amount <= 0:
+		return 0
+	add_stat("shop_spent", amount)
+	if not Upgrades.owns(Upgrades.BOGO_POGO):
+		return 0
+	bogo_spent += amount
+	var free := 0
+	while bogo_spent >= Upgrades.BOGO_POGO_SPEND:
+		bogo_spent -= Upgrades.BOGO_POGO_SPEND
+		free += 1
+	return free
 
 
 # ---------- Save game ----------
@@ -125,6 +241,8 @@ func save_game() -> void:
 	cfg.set_value(SAVE_SECTION, "medals", medals)
 	cfg.set_value(SAVE_SECTION, "upgrades", upgrade_levels)
 	cfg.set_value(SAVE_SECTION, "requirements_done", completed_requirements)
+	cfg.set_value(SAVE_SECTION, "stats", lifetime_stats)
+	_stats_dirty = false
 	var err := cfg.save(SAVE_PATH)
 	if err != OK:
 		push_warning("Couldn't save the game to %s (error %d)" % [SAVE_PATH, err])
@@ -135,8 +253,10 @@ func load_game() -> void:
 	medals = 0
 	upgrade_levels = {}
 	completed_requirements = []
+	lifetime_stats = {}
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
+		lifetime_stats = cfg.get_value(SAVE_SECTION, "stats", {})
 		upgrade_levels = cfg.get_value(SAVE_SECTION, "upgrades", {})
 		completed_requirements = cfg.get_value(SAVE_SECTION, "requirements_done", [])
 		tutorial_seen = bool(cfg.get_value(SAVE_SECTION, "tutorial_seen", false))
@@ -201,6 +321,7 @@ func new_game() -> void:
 	medals = 0
 	upgrade_levels = {}
 	completed_requirements = []
+	lifetime_stats = {}
 	medals_changed.emit(medals)
 	Stats.clear_progression()
 	start_new_run()
@@ -260,6 +381,12 @@ func start_new_run() -> void:
 	path_history.clear()
 	run_active = true
 	run_health_fraction = -1.0
+	extra_lives_used = 0
+	bogo_spent = 0
+	_run_reached_lv2.clear()
+	_run_reached_lv3.clear()
+	add_stat("runs_started")
+	save_game()
 	# A fresh run always starts with no carried-forward power-ups or shop
 	# currency, even if the player quit out mid-run last time without losing.
 	Stats.clear_run_modifiers()
@@ -267,6 +394,8 @@ func start_new_run() -> void:
 
 
 func reset_run() -> void:
+	if _stats_dirty:
+		save_game()
 	current_node_id = -1
 	pending_node_id = -1
 	path_history.clear()
@@ -367,6 +496,10 @@ func on_level_won() -> void:
 	pending_node_id = -1
 	if not path_history.has(current_node_id):
 		path_history.append(current_node_id)
+	if current_node_id == END_ID:
+		add_stat("runs_won")
+	if _stats_dirty:
+		save_game()
 	GameShell.change_scene("res://levels/overworld.tscn")
 
 

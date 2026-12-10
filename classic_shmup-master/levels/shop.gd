@@ -2,6 +2,7 @@ extends Control
 const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrows + J/Space/Enter
 const POWERUP_POPUP_SCENE := preload("res://powerup_popup.tscn")
 const TestOptions := preload("res://test_options.gd")
+const Upgrades := preload("res://upgrades.gd")
 
 ## Space-themed shop screen, reached by landing on an overworld shop node
 ## (GameProgress.is_shop_node()). Uses the whole screen to the right of the
@@ -25,8 +26,12 @@ const TestOptions := preload("res://test_options.gd")
 ##   Power-ups (3)  - random power-ups (PlayerPowerUps.get_random_shop_offers()),
 ##                    card border and name in the power-up's color. CARD_COST.
 ##   Packs (2)      - a colored square; buying it gives a random power-up of
-##                    that color (yellow / orange / white / gray). PACK_COST.
-##   Bottom (2)     - two of BOTTOM_ITEMS at random, drawn as simple shapes:
+##                    that color (yellow / orange / white / gray). Each pack
+##                    also rolls a rarity (RARITY_WEIGHTS): common = +1 level
+##                    ($1500), rare (red border) = the power-up at Lv2
+##                    ($2000), limited edition (gold border) = Lv3 ($2500).
+##                    See PACK_TIERS.
+##   Bottom (2)     - two of BOTTOM_ITEMS, drawn by rarity weight, as simple shapes:
 ##                    upgrade a random power-up you own, upgrade one you
 ##                    choose, a random gray power-up, or a gray power-up you
 ##                    choose. The "choose" ones open a list first; you only
@@ -46,27 +51,56 @@ const TestOptions := preload("res://test_options.gd")
 ## same as the pause menu) to look at what you already have; Right off the
 ## squares, or J / Esc, comes back. In a choice list: Up/Down to move,
 ## J / Space / Enter to pick, Left (or Esc) to cancel.
+##
+## RARITY: every pack and bottom item has a rarity ("common", "rare",
+## "very rare"); RARITY_WEIGHTS sets how often each turns up. The draw rates
+## these give are written out in the "Shop Items" tab of the sheet (Weight /
+## Chance columns and the DRAW RATES block under the items) - update it if
+## you change the weights.
 
 const STAR_COUNT := 70
 const CARD_COST := 5000
-const PACK_COST := 1500
+const PACK_COST := 1500   # common pack - see PACK_TIERS
 const OFFER_COUNT := 3
-const PACK_COUNT := 2
-const BOTTOM_COUNT := 2
+const PACK_COUNT := 2     # +1 with the Extra Inventory permanent upgrade
+const BOTTOM_COUNT := 2   # +1 with Extra Inventory II
 
 # Colors a pack can be: enemy type ("gray" = the gray pool).
 const PACK_TYPES := ["yellow", "hive", "flower", "gray"]
 
-# Bottom-row items (BOTTOM_COUNT of these, different, at random each visit).
+# How likely each rarity is. For packs: each pack rolls its tier with these
+# odds (70% common / 25% rare / 5% limited edition). For bottom items: each
+# slot draws an item with chance (its weight / total weight of the items
+# still left), so a rare item is 25/70 as likely as a common one.
+const RARITY_WEIGHTS := {"common": 70, "rare": 25, "very rare": 5}
+
+# Pack tiers by rarity: price, the level of power-up it gives, the label
+# under the pack and the border color.
+const PACK_TIERS := {
+	"common": {"cost": 1500, "level": 1, "label": "", "border": Color(1, 1, 1, 0.5)},
+	"rare": {"cost": 2000, "level": 2, "label": "RARE", "border": Color(0.95, 0.25, 0.25)},
+	"very rare": {"cost": 2500, "level": 3, "label": "LIMITED", "border": Color(1.0, 0.85, 0.35)},
+}
+
+# What a power-up you own is worth when scrapped, by level (index = level).
+const SCRAP_WORTH := [0, 5000, 7500, 10000]
+
+# Bottom-row items (BOTTOM_COUNT of these, different, drawn by rarity).
 const BOTTOM_ITEMS := [
-	{"id": "upgrade_random", "name": "Random Upgrade", "cost": 1000,
+	{"id": "upgrade_random", "name": "Random Upgrade", "cost": 1000, "rarity": "common",
 		"description": "Raises a random power-up you have by 1 level."},
-	{"id": "upgrade_choice", "name": "Chosen Upgrade", "cost": 3000,
+	{"id": "upgrade_choice", "name": "Chosen Upgrade", "cost": 3000, "rarity": "common",
 		"description": "Raise a power-up of your choice by 1 level."},
-	{"id": "gray_random", "name": "Gray Booster", "cost": 1000,
+	{"id": "gray_random", "name": "Gray Booster", "cost": 1000, "rarity": "common",
 		"description": "A random gray stat power-up (or +1 level if you have it)."},
-	{"id": "gray_choice", "name": "Gray Pick", "cost": 3000,
+	{"id": "gray_choice", "name": "Gray Pick", "cost": 3000, "rarity": "common",
 		"description": "A gray stat power-up of your choice (or +1 level if you have it)."},
+	{"id": "scrap_random", "name": "Scrapper's Choice", "cost": 500, "rarity": "common",
+		"description": "Scraps a random power-up you own for its full worth (Lv1 $5000, Lv2 $7500, Lv3 $10000)."},
+	{"id": "scrap_choice", "name": "Targeted Scrapper", "cost": 500, "rarity": "common",
+		"description": "Scrap a power-up of your choice for half its worth (Lv1 $2500, Lv2 $3750, Lv3 $5000)."},
+	{"id": "recycler", "name": "Recycler", "cost": 1500, "rarity": "common",
+		"description": "Lower one power-up by 1 level (lost if it's Lv1) to raise another you own by 2 levels."},
 ]
 
 const MARGIN := 8.0
@@ -101,11 +135,15 @@ var _cursor: int = 0
 
 var offered: Array = []        # power-up dicts on the cards
 var card_bought: Array = []
-var packs: Array = []          # {type, bought, result}
+var packs: Array = []          # {type, rarity, bought, result}
 var bottom: Array = []         # {item (BOTTOM_ITEMS entry), bought, result}
 
-# Choice list (for the "choose" bottom items): null when closed.
-var _picker: Dictionary = {}   # {bottom_index, options: Array[power-up dicts], cursor, scroll}
+# Choice list (for the "choose" bottom items): empty when closed.
+# {bottom_index (-1 = Bogo Pogo freebie), item, free, mode,
+#  options: Array[power-up dicts], cursor, scroll, lower_id}
+# mode: "grant" (Chosen Upgrade / Gray Pick), "scrap" (Targeted Scrapper),
+# "recycle_lower" then "recycle_raise" (Recycler).
+var _picker: Dictionary = {}
 
 # Browsing the power-up squares on the left panel (see _start_browse()).
 # powerup_hud.gd only keeps its keyboard highlight while the current scene
@@ -113,6 +151,7 @@ var _picker: Dictionary = {}   # {bottom_index, options: Array[power-up dicts], 
 var is_paused := false
 
 var _popup: Control             # powerup_popup.tscn - "you got X" after random buys
+var _bogo_pending := 0          # Bogo Pogo free items still to hand out (_give_free_item())
 
 var _message := ""             # short line under the header ("Not enough $")
 var _message_t := 999.0
@@ -131,14 +170,15 @@ func _ready() -> void:
 	var pack_types: Array = PACK_TYPES.duplicate()
 	pack_types.shuffle()
 	packs.clear()
-	for i in mini(PACK_COUNT, pack_types.size()):
-		packs.append({"type": pack_types[i], "bought": false, "result": ""})
+	for i in mini(_pack_count(), pack_types.size()):
+		packs.append({"type": pack_types[i], "rarity": _roll_rarity(), "bought": false, "result": ""})
 
 	var items: Array = BOTTOM_ITEMS.duplicate()
-	items.shuffle()
 	bottom.clear()
-	for i in mini(BOTTOM_COUNT, items.size()):
-		bottom.append({"item": items[i], "bought": false, "result": ""})
+	for i in mini(_bottom_count(), items.size()):
+		var pick := _weighted_index(items)
+		bottom.append({"item": items[pick], "bought": false, "result": ""})
+		items.remove_at(pick)
 
 	_popup = POWERUP_POPUP_SCENE.instantiate()
 	add_child(_popup)
@@ -147,6 +187,51 @@ func _ready() -> void:
 	resized.connect(_on_resized)
 	_on_resized()
 	set_process(true)
+
+
+func _pack_count() -> int:
+	return PACK_COUNT + (1 if Upgrades.owns(Upgrades.EXTRA_PACKS) else 0)
+
+
+func _bottom_count() -> int:
+	return BOTTOM_COUNT + (1 if Upgrades.owns(Upgrades.EXTRA_BOTTOM) else 0)
+
+
+func _rarity_weight(rarity: String) -> int:
+	return int(RARITY_WEIGHTS.get(rarity, RARITY_WEIGHTS["common"]))
+
+
+func _roll_rarity() -> String:
+	"""A pack's tier: common / rare / very rare, by RARITY_WEIGHTS."""
+	var total := 0
+	for r in RARITY_WEIGHTS:
+		total += int(RARITY_WEIGHTS[r])
+	var roll := randi() % maxi(total, 1)
+	for r in RARITY_WEIGHTS:
+		roll -= int(RARITY_WEIGHTS[r])
+		if roll < 0:
+			return String(r)
+	return "common"
+
+
+func _weighted_index(entries: Array) -> int:
+	"""Index of one entry, picked with chance weight / total weight (by each
+	entry's "rarity")."""
+	var total := 0
+	for e: Dictionary in entries:
+		total += _rarity_weight(String(e.get("rarity", "common")))
+	if total <= 0:
+		return randi() % entries.size()
+	var roll := randi() % total
+	for i in entries.size():
+		roll -= _rarity_weight(String((entries[i] as Dictionary).get("rarity", "common")))
+		if roll < 0:
+			return i
+	return entries.size() - 1
+
+
+func _pack_tier(pack: Dictionary) -> Dictionary:
+	return PACK_TIERS.get(String(pack.get("rarity", "common")), PACK_TIERS["common"])
 
 
 func _on_resized() -> void:
@@ -167,6 +252,10 @@ func _on_resized() -> void:
 
 func _process(delta: float) -> void:
 	pulse_time += delta
+	# Bogo Pogo free items, one at a time once nothing else is open.
+	if _bogo_pending > 0 and _picker.is_empty() and not (_popup and _popup.visible):
+		_bogo_pending -= 1
+		_give_free_item()
 	if _message_t < 2.0:
 		_message_t += delta
 		if _message_t >= 2.0:
@@ -195,16 +284,22 @@ func _layout_slots() -> void:
 			"rect": Rect2(x0 + i * (CARD_W + CARD_GAP), top, CARD_W, CARD_H)})
 	# Packs, stacked down the right column.
 	var px := _right_col_x()
+	var pack_gap := 34.0 if packs.size() <= 2 else 26.0   # tighter with Extra Inventory's third pack
 	for i in packs.size():
 		_slots.append({"kind": "pack", "index": i,
-			"rect": Rect2(px, top + 16.0 + i * (PACK_SIZE + 34.0), size.x - px - MARGIN, PACK_SIZE)})
-	# Bottom items: small shapes in a row under the cards.
+			"rect": Rect2(px, top + 16.0 + i * (PACK_SIZE + pack_gap), size.x - px - MARGIN, PACK_SIZE)})
+	# Bottom items: small shapes in a row under the cards (narrower gaps
+	# with Extra Inventory II's third item).
 	var by := top + CARD_H + 8.0
-	var row_w := bottom.size() * BOTTOM_W + maxi(bottom.size() - 1, 0) * 24.0
+	var n := bottom.size()
+	var gap := 24.0
+	if n > 1:
+		gap = clampf((main_w - n * BOTTOM_W) / (n - 1), 4.0, 24.0)
+	var row_w := n * BOTTOM_W + maxi(n - 1, 0) * gap
 	var bx := MARGIN + (main_w - row_w) * 0.5
-	for i in bottom.size():
+	for i in n:
 		_slots.append({"kind": "bottom", "index": i,
-			"rect": Rect2(bx + i * (BOTTOM_W + 24.0), by, BOTTOM_W, BOTTOM_H)})
+			"rect": Rect2(bx + i * (BOTTOM_W + gap), by, BOTTOM_W, BOTTOM_H)})
 	# Leave button.
 	_slots.append({"kind": "leave", "index": 0,
 		"rect": Rect2((size.x - LEAVE_W) * 0.5, size.y - LEAVE_H - 8.0, LEAVE_W, LEAVE_H)})
@@ -325,9 +420,18 @@ func _say(text: String) -> void:
 
 func _pay(cost: int) -> bool:
 	if Stats.spend_currency(cost):
+		# Counts toward the "spend $X at the shop" upgrade requirements, and
+		# toward Bogo Pogo's free items.
+		_bogo_pending += GameProgress.record_shop_spend(cost)
 		return true
 	_say("Not enough $")
 	return false
+
+
+func _grant(powerup_id: String) -> void:
+	"""Keep a power-up for the run (+1 level) and count it as gained."""
+	PlayerPowerUps.grant_for_run(powerup_id)
+	GameProgress.record_powerup_acquired(powerup_id)
 
 
 # ---------------------------------------------------------------------------
@@ -339,15 +443,25 @@ func _buy_card(i: int) -> void:
 		return
 	if not _pay(CARD_COST):
 		return
-	PlayerPowerUps.grant_for_run(offered[i].get("id", ""))
+	_grant(offered[i].get("id", ""))
 	card_bought[i] = true
 
 
-func _pack_pool(pack_type: String) -> Array:
-	"""Power-ups a pack of this color can give right now (eligible, not maxed)."""
-	if pack_type == "gray":
-		return _gray_pool()
-	return PlayerPowerUps.get_available_powerups_for_enemy_type(pack_type)
+func _pack_pool(pack_type: String, target_level: int = 1) -> Array:
+	"""Power-ups a pack of this color can give right now (eligible, not
+	maxed). Rare / limited packs (target_level 2 / 3) only give power-ups
+	that have levels and that you don't already have at that level."""
+	var base: Array = _gray_pool() if pack_type == "gray" else PlayerPowerUps.get_available_powerups_for_enemy_type(pack_type)
+	if target_level <= 1:
+		return base
+	var out: Array = []
+	for p: Dictionary in base:
+		if not PlayerPowerUps.is_leveled(p):
+			continue
+		var target := mini(target_level, PlayerPowerUps.get_max_level(p))
+		if Stats.get_run_powerup_level(String(p.get("id", ""))) < target:
+			out.append(p)
+	return out
 
 
 func _gray_pool() -> Array:
@@ -370,18 +484,60 @@ func _owned_upgradable() -> Array:
 	return out
 
 
+func _owned_run_powerups() -> Array:
+	"""Every power-up kept for the run (what can be scrapped / recycled)."""
+	var out: Array = []
+	for p: Dictionary in PlayerPowerUps.get_every_powerup():
+		if _owned_level(p) > 0:
+			out.append(p)
+	return out
+
+
+func _owned_level(p: Dictionary) -> int:
+	"""Run level of a power-up you own (plain, non-leveled ones count as Lv1);
+	0 = don't own it."""
+	var pid: String = p.get("id", "")
+	if PlayerPowerUps.is_leveled(p):
+		return Stats.get_run_powerup_level(pid)
+	return 1 if Stats.count_powerup_copies(pid) > 0 else 0
+
+
+func _scrap_worth(p: Dictionary) -> int:
+	return int(SCRAP_WORTH[clampi(_owned_level(p), 1, SCRAP_WORTH.size() - 1)])
+
+
+func _scrap(p: Dictionary, full: bool) -> int:
+	"""Take the power-up away and pay out its worth (half if not `full`)."""
+	var worth := _scrap_worth(p)
+	if not full:
+		worth /= 2
+	Stats.remove_powerup_completely(String(p.get("id", "")))
+	Stats.add_currency(worth)
+	return worth
+
+
+func _recycle_raise_options(lower_id: String) -> Array:
+	var out: Array = []
+	for p: Dictionary in _owned_upgradable():
+		if String(p.get("id", "")) != lower_id:
+			out.append(p)
+	return out
+
+
 func _buy_pack(i: int) -> void:
 	var pack: Dictionary = packs[i]
 	if pack.bought:
 		return
-	var pool := _pack_pool(String(pack.type))
+	var tier := _pack_tier(pack)
+	var pool := _pack_pool(String(pack.type), int(tier.level))
 	if pool.is_empty():
 		_say("Nothing left in this pack")
 		return
-	if not _pay(PACK_COST):
+	if not _pay(int(tier.cost)):
 		return
 	var got: Dictionary = pool[randi() % pool.size()]
-	PlayerPowerUps.grant_for_run(got.get("id", ""))
+	PlayerPowerUps.grant_for_run_to_level(got.get("id", ""), int(tier.level))
+	GameProgress.record_powerup_acquired(got.get("id", ""))
 	pack.bought = true
 	pack.result = String(got.get("name", ""))
 	_show_got(got.get("id", ""))
@@ -393,7 +549,24 @@ func _bottom_options(item_id: String) -> Array:
 			return _owned_upgradable()
 		"gray_random", "gray_choice":
 			return _gray_pool()
+		"scrap_random", "scrap_choice":
+			return _owned_run_powerups()
+		"recycler":
+			# Needs something to give up AND a different power-up to raise.
+			if _owned_upgradable().is_empty() or _owned_run_powerups().size() < 2:
+				return []
+			return _owned_run_powerups()
 	return []
+
+
+func _empty_message(item_id: String) -> String:
+	if item_id.begins_with("upgrade"):
+		return "Nothing to upgrade yet"
+	if item_id.begins_with("gray"):
+		return "No gray power-ups left"
+	if item_id == "recycler":
+		return "Need 2 power-ups (one can level up)"
+	return "No power-ups to scrap"
 
 
 func _buy_bottom(i: int) -> void:
@@ -403,22 +576,70 @@ func _buy_bottom(i: int) -> void:
 	var item: Dictionary = entry.item
 	var options := _bottom_options(String(item.id))
 	if options.is_empty():
-		_say("Nothing to upgrade yet" if String(item.id).begins_with("upgrade") else "No gray power-ups left")
+		_say(_empty_message(String(item.id)))
 		return
-	if String(item.id).ends_with("_choice"):
+	var item_id := String(item.id)
+	if item_id.ends_with("_choice") or item_id == "recycler":
 		if Stats.currency < int(item.cost):
 			_say("Not enough $")
 			return
 		# Pay only once something is picked (see _picker_input()).
-		_picker = {"bottom_index": i, "options": options, "cursor": 0, "scroll": 0}
+		_open_picker(i, item, options, false)
 		return
 	if not _pay(int(item.cost)):
 		return
-	var got: Dictionary = options[randi() % options.size()]
-	PlayerPowerUps.grant_for_run(got.get("id", ""))
 	entry.bought = true
-	entry.result = String(got.get("name", ""))
+	entry.result = _apply_random_bottom(item_id, options)
+
+
+func _picker_mode(item_id: String) -> String:
+	if item_id == "scrap_choice":
+		return "scrap"
+	if item_id == "recycler":
+		return "recycle_lower"
+	return "grant"
+
+
+func _open_picker(bottom_index: int, item: Dictionary, options: Array, free: bool) -> void:
+	"""The choice list. bottom_index -1 = a Bogo Pogo freebie (free = true:
+	nothing to pay)."""
+	_picker = {"bottom_index": bottom_index, "item": item, "free": free, "mode": _picker_mode(String(item.id)),
+		"options": options, "cursor": 0, "scroll": 0, "lower_id": ""}
+
+
+func _apply_random_bottom(item_id: String, options: Array) -> String:
+	"""Random Upgrade / Gray Booster / Scrapper's Choice: do it now and
+	return what it gave (for the "Got:" text)."""
+	var got: Dictionary = options[randi() % options.size()]
+	var got_name := String(got.get("name", ""))
+	if item_id == "scrap_random":
+		var worth := _scrap(got, true)
+		_say("Scrapped %s: +$ %d" % [got_name, worth])
+		return "%s (+$%d)" % [got_name, worth]
+	_grant(got.get("id", ""))
 	_show_got(got.get("id", ""))
+	return got_name
+
+
+func _give_free_item() -> void:
+	"""Bogo Pogo (permanent upgrade): a free random item from the bottom of
+	the shop (by rarity, any it could give right now). One you'd pick from
+	opens its list for free."""
+	var items: Array = []
+	for it: Dictionary in BOTTOM_ITEMS:
+		if not _bottom_options(String(it.id)).is_empty():
+			items.append(it)
+	if items.is_empty():
+		_say("Bogo Pogo: nothing to give you right now")
+		return
+	var item: Dictionary = items[_weighted_index(items)]
+	var item_id := String(item.id)
+	var options := _bottom_options(item_id)
+	_say("BOGO POGO! Free %s" % String(item.name))
+	if item_id.ends_with("_choice") or item_id == "recycler":
+		_open_picker(-1, item, options, true)
+		return
+	_apply_random_bottom(item_id, options)
 
 
 func _picker_input(event: InputEvent) -> void:
@@ -428,16 +649,63 @@ func _picker_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("up"):
 		_picker.cursor = wrapi(int(_picker.cursor) - 1, 0, options.size())
 	elif event.is_action_pressed("left") or event.is_action_pressed("ui_cancel"):
-		_picker = {}
+		if String(_picker.get("mode", "")) == "recycle_raise":
+			# Back to choosing what to give up.
+			_picker.mode = "recycle_lower"
+			_picker.options = _owned_run_powerups()
+			_picker.cursor = 0
+			_picker.scroll = 0
+			_picker.lower_id = ""
+		elif bool(_picker.get("free", false)):
+			_say("Free item skipped")
+			_picker = {}
+		else:
+			_picker = {}
 	elif MenuKeys.is_confirm(event):
-		var entry: Dictionary = bottom[int(_picker.bottom_index)]
-		var item: Dictionary = entry.item
-		if _pay(int(item.cost)):
-			var got: Dictionary = options[int(_picker.cursor)]
-			PlayerPowerUps.grant_for_run(got.get("id", ""))
-			entry.bought = true
-			entry.result = String(got.get("name", ""))
+		# A Bogo Pogo freebie has no shop slot - results go nowhere.
+		var bi := int(_picker.bottom_index)
+		var entry: Dictionary = bottom[bi] if bi >= 0 else {"bought": false, "result": ""}
+		var item: Dictionary = _picker.item
+		var got: Dictionary = options[int(_picker.cursor)]
+		var got_name := String(got.get("name", ""))
+		match String(_picker.get("mode", "grant")):
+			"recycle_lower":
+				var raise := _recycle_raise_options(String(got.get("id", "")))
+				if raise.is_empty():
+					_say("Nothing else to raise")
+					return
+				_picker.mode = "recycle_raise"
+				_picker.lower_id = String(got.get("id", ""))
+				_picker.options = raise
+				_picker.cursor = 0
+				_picker.scroll = 0
+				return
+			"recycle_raise":
+				if _picker_pay(item):
+					var lower_id := String(_picker.lower_id)
+					var lower_name := String(PlayerPowerUps.get_powerup_by_id(lower_id).get("name", ""))
+					Stats.lower_run_powerup_level(lower_id)
+					Stats.add_leveled_powerup(String(got.get("id", "")), true, 2)
+					entry["bought"] = true
+					entry["result"] = "%s -1, %s +2" % [lower_name, got_name]
+			"scrap":
+				if _picker_pay(item):
+					var worth := _scrap(got, false)
+					entry["bought"] = true
+					entry["result"] = "%s (+$%d)" % [got_name, worth]
+					_say("Scrapped %s: +$ %d" % [got_name, worth])
+			_:
+				if _picker_pay(item):
+					_grant(got.get("id", ""))
+					entry["bought"] = true
+					entry["result"] = got_name
 		_picker = {}
+
+
+func _picker_pay(item: Dictionary) -> bool:
+	if bool(_picker.get("free", false)):
+		return true
+	return _pay(int(item.cost))
 
 
 func _leave_shop() -> void:
@@ -574,11 +842,19 @@ func _draw_card(index: int, rect: Rect2, font: Font) -> void:
 
 func _draw_pack(index: int, rect: Rect2, font: Font) -> void:
 	var pack: Dictionary = packs[index]
+	var tier := _pack_tier(pack)
+	var cost := int(tier.cost)
 	var color := _pack_color(String(pack.type))
 	var selected := _selected("pack", index)
 	var sq := Rect2(rect.position, Vector2(PACK_SIZE, PACK_SIZE))
 	draw_rect(sq, Color(color, 0.35) if pack.bought else color, true)
-	draw_rect(sq, _pulse_border() if selected else Color(1, 1, 1, 0.5), false, 3.0 if selected else 1.0)
+	# Rarity border (red = rare, gold = limited edition) inside; the
+	# highlight goes outside it so both show.
+	var tier_border: Color = tier.border
+	var is_special := String(tier.label) != ""
+	draw_rect(sq.grow(-1.5), tier_border, false, 3.0 if is_special else 1.0)
+	if selected:
+		draw_rect(sq.grow(2.0), _pulse_border(), false, 2.0)
 	if pack.bought:
 		draw_string(font, Vector2(sq.position.x + 4, sq.get_center().y + 3), "SOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOLD)
 	var tx := sq.end.x + 5
@@ -586,9 +862,13 @@ func _draw_pack(index: int, rect: Rect2, font: Font) -> void:
 	var ptext := _pack_title(String(pack.type)) + " PACK"
 	draw_string(font, Vector2(tx, rect.position.y + 10), ptext, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		PlayerPowerUps.fit_font_size(ptext.replace(" ", "_"), tw, 8, 5), color)
-	draw_string(font, Vector2(tx, rect.position.y + 22), "Random power-up", HORIZONTAL_ALIGNMENT_LEFT, tw, 7, SUBTEXT)
-	draw_string(font, Vector2(tx, rect.position.y + 36), "BOUGHT" if pack.bought else "$ %d" % PACK_COST,
-		HORIZONTAL_ALIGNMENT_LEFT, tw, 8, _price_color(PACK_COST, pack.bought))
+	if is_special:
+		draw_string(font, Vector2(tx, rect.position.y + 22), "%s - Lv %d" % [String(tier.label), int(tier.level)],
+			HORIZONTAL_ALIGNMENT_LEFT, tw, 7, tier_border)
+	else:
+		draw_string(font, Vector2(tx, rect.position.y + 22), "Random power-up", HORIZONTAL_ALIGNMENT_LEFT, tw, 7, SUBTEXT)
+	draw_string(font, Vector2(tx, rect.position.y + 36), "BOUGHT" if pack.bought else "$ %d" % cost,
+		HORIZONTAL_ALIGNMENT_LEFT, tw, 8, _price_color(cost, pack.bought))
 	if pack.bought and pack.result != "":
 		_draw_wrapped_text(font, "Got: " + String(pack.result), rect.position.x, rect.end.y + 10, rect.size.x, 7, color)
 
@@ -617,6 +897,13 @@ func _draw_bottom(index: int, rect: Rect2, font: Font) -> void:
 			draw_circle(c, r, color)
 		"gray_choice":
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), color)
+		"scrap_random":
+			_draw_coin(c, r, color, font)
+		"scrap_choice":
+			draw_arc(c, r, 0.0, TAU, 32, color, 2.0)
+			_draw_coin(c, r * 0.7, color, font)
+		"recycler":
+			_draw_recycle(c, r, color)
 	if entry.bought:
 		draw_string(font, c + Vector2(-11, 3), "SOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, SOLD)
 	var name_text := String(item.name).to_upper()
@@ -631,7 +918,33 @@ func _draw_bottom(index: int, rect: Rect2, font: Font) -> void:
 
 
 func _bottom_color(item_id: String) -> Color:
-	return PlayerPowerUps.GRAY_ACCENT_COLOR if item_id.begins_with("gray") else Color(0.55, 0.85, 1.0)
+	if item_id.begins_with("gray"):
+		return PlayerPowerUps.GRAY_ACCENT_COLOR
+	if item_id.begins_with("scrap"):
+		return Color(1.0, 0.78, 0.3)
+	if item_id == "recycler":
+		return Color(0.45, 0.9, 0.5)
+	return Color(0.55, 0.85, 1.0)
+
+
+func _draw_coin(c: Vector2, r: float, color: Color, font: Font) -> void:
+	"""Scrapper items: a coin with a $ on it."""
+	draw_circle(c, r * 0.8, color)
+	draw_arc(c, r * 0.8, 0.0, TAU, 24, Color(0, 0, 0, 0.5), 1.0)
+	var fs := maxi(int(r * 1.1), 6)
+	var dw := font.get_string_size("$", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(font, c + Vector2(-dw * 0.5, fs * 0.35), "$", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.15, 0.1, 0.0))
+
+
+func _draw_recycle(c: Vector2, r: float, color: Color) -> void:
+	"""Recycler: a down arrow (left) and an up arrow (right)."""
+	var a := r * 0.45
+	var lx := c.x - r * 0.5
+	var rx := c.x + r * 0.5
+	draw_colored_polygon(PackedVector2Array([Vector2(lx, c.y + r * 0.8), Vector2(lx - a, c.y), Vector2(lx + a, c.y)]), Color(color, 0.6))
+	draw_rect(Rect2(Vector2(lx - a * 0.4, c.y - r * 0.7), Vector2(a * 0.8, r * 0.7)), Color(color, 0.6), true)
+	draw_colored_polygon(PackedVector2Array([Vector2(rx, c.y - r * 0.8), Vector2(rx - a, c.y), Vector2(rx + a, c.y)]), color)
+	draw_rect(Rect2(Vector2(rx - a * 0.4, c.y), Vector2(a * 0.8, r * 0.7)), color, true)
 
 
 func _draw_up_arrow(c: Vector2, r: float, color: Color) -> void:
@@ -647,9 +960,19 @@ func _draw_item_tip(slot: Dictionary, font: Font) -> void:
 	var index := int(slot.index)
 	if slot.kind == "pack":
 		var pack: Dictionary = packs[index]
+		var tier := _pack_tier(pack)
 		color = _pack_color(String(pack.type))
-		title = _pack_title(String(pack.type)) + " PACK - $ %d" % PACK_COST
-		body = "Gives a random %s power-up you can get right now (new, or +1 level if you already have it)." % _pack_title(String(pack.type)).to_lower()
+		var tname := _pack_title(String(pack.type))
+		match String(pack.get("rarity", "common")):
+			"rare":
+				title = tname + " PACK RARE - $ %d" % int(tier.cost)
+				body = "Gives a random %s power-up at level 2 (raised to Lv2 if you have it lower)." % tname.to_lower()
+			"very rare":
+				title = tname + " PACK LIMITED - $ %d" % int(tier.cost)
+				body = "Limited edition! Gives a random %s power-up at level 3 (its max if lower)." % tname.to_lower()
+			_:
+				title = tname + " PACK - $ %d" % int(tier.cost)
+				body = "Gives a random %s power-up you can get right now (new, or +1 level if you already have it)." % tname.to_lower()
 		if pack.bought:
 			body = "Got: " + String(pack.result)
 	else:
@@ -745,11 +1068,12 @@ const PICKER_ROWS := 10
 const PICKER_ROW_H := 14.0
 
 func _draw_picker(font: Font) -> void:
-	"""The choice list for "Chosen Upgrade" / "Gray Pick"."""
+	"""The choice list for "Chosen Upgrade" / "Gray Pick" / "Targeted
+	Scrapper" / "Recycler" (two steps)."""
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6), true)
 	var options: Array = _picker.options
-	var entry: Dictionary = bottom[int(_picker.bottom_index)]
-	var item: Dictionary = entry.item
+	var item: Dictionary = _picker.item
+	var free := bool(_picker.get("free", false))
 	var rows := mini(options.size(), PICKER_ROWS)
 	# Description of the highlighted power-up (and what its next level gives).
 	var hp: Dictionary = options[clampi(int(_picker.cursor), 0, options.size() - 1)]
@@ -757,10 +1081,12 @@ func _draw_picker(font: Font) -> void:
 	var hp_notes: Array = PlayerPowerUps.status_notes(hp)
 	var notes_room := (NOTE_W + 6.0) if not hp_notes.is_empty() else 0.0
 	var w := minf(size.x - 40.0 - notes_room, 260.0)
+	var mode := String(_picker.get("mode", "grant"))
 	var desc := String(hp.get("description", ""))
-	var next_summary := _next_level_summary(hp)
-	if next_summary != "":
-		desc += "  Next: " + next_summary
+	if mode == "grant" or mode == "recycle_raise":
+		var next_summary := _next_level_summary(hp)
+		if next_summary != "":
+			desc += "  Next: " + next_summary
 	var desc_lines := _wrap_lines(font, desc, w - 16, 7)
 	var desc_h := 8.0 + desc_lines.size() * 10.0
 	var h := 40.0 + rows * PICKER_ROW_H + desc_h
@@ -768,6 +1094,12 @@ func _draw_picker(font: Font) -> void:
 	draw_rect(box, BOX, true)
 	draw_rect(box, GOLD, false, 2.0)
 	var ptitle := "%s - $ %d" % [String(item.name).to_upper(), int(item.cost)]
+	if mode == "recycle_lower":
+		ptitle = "RECYCLER: GIVE UP 1 LEVEL OF..."
+	elif mode == "recycle_raise":
+		ptitle = "RECYCLER: RAISE BY 2 ($ %d)" % int(item.cost)
+	if free:
+		ptitle = "BOGO POGO: FREE " + String(item.name).to_upper()
 	var ptitle_size := 9
 	while ptitle_size > 6 and font.get_string_size(ptitle, HORIZONTAL_ALIGNMENT_LEFT, -1, ptitle_size).x > w - 16:
 		ptitle_size -= 1
@@ -809,10 +1141,24 @@ func _draw_picker(font: Font) -> void:
 			pname_size -= 1
 		draw_string(font, row.position + Vector2(13, 9), pname, HORIZONTAL_ALIGNMENT_LEFT, -1, pname_size,
 			GOLD if i == cur else TEXT)
+		var to_text := _picker_row_text(p, mode)
 		var lv: int = Stats.get_run_powerup_level(pid)
-		var to_text := "Lv %d -> %d" % [lv, lv + 1] if lv > 0 else "New"
 		draw_string(font, Vector2(row.end.x - 52, row.position.y + 9), to_text, HORIZONTAL_ALIGNMENT_LEFT, 50, 7,
-			PlayerPowerUps.level_color(lv + 1))
+			GOLD if mode == "scrap" else PlayerPowerUps.level_color(lv + 1))
+
+
+func _picker_row_text(p: Dictionary, mode: String) -> String:
+	"""Right-hand text on a choice-list row."""
+	var lv := _owned_level(p)
+	match mode:
+		"scrap":
+			return "+$ %d" % (_scrap_worth(p) / 2)
+		"recycle_lower":
+			return "Lv %d -> %d" % [lv, lv - 1] if lv > 1 else "Lose it"
+		"recycle_raise":
+			var top := PlayerPowerUps.get_max_level(p)
+			return "Lv %d -> %d" % [lv, mini(lv + 2, top)]
+	return "Lv %d -> %d" % [lv, lv + 1] if lv > 0 else "New"
 
 
 func _next_level_summary(powerup: Dictionary) -> String:

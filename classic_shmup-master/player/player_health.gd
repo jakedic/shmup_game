@@ -136,6 +136,8 @@ static func heal(player: Player, amount: int) -> void:
 
 	if player.shield > old_shield:
 		player.player_healed.emit(player.shield - old_shield)
+		# Lifetime count for permanent upgrade requirements (upgrades.gd).
+		GameProgress.add_stat("health_healed", player.shield - old_shield)
 
 		# Visual feedback
 		player.modulate = Color.GREEN

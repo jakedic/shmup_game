@@ -673,8 +673,22 @@ func set_shield(value: int):
 	if shield <= 0 and is_alive:
 		if prevent_death:
 			death_prevented.emit()
+		elif GameProgress.use_extra_life():
+			# Mechanical Rebirth (permanent upgrade): back to full health
+			# instead of dying. (A direct write is fine here - we're inside
+			# the setter.)
+			shield = max_shield
+			shield_changed.emit(max_shield, shield)
+			_on_extra_life_used.call_deferred()
 		else:
 			die()
+
+
+func _on_extra_life_used() -> void:
+	var level = GameShell.current_scene()
+	if level and level.has_method("say"):
+		var left: int = GameProgress.extra_lives_left()
+		level.say("Mechanical Rebirth! Back to full health.%s" % ("" if left <= 0 else " (%d extra life left)" % left))
 
 func take_damage(damage_amount: int = 1):
 	"""Take damage from enemies or hazards"""

@@ -3,50 +3,254 @@
 # Permanent upgrades bought with medals (earned from level missions - see
 # levels/missions.gd) on the upgrades menu (levels/upgrades_menu.gd), which
 # opens at the start of every run started with Continue. Upgrade levels are
-# saved by GameProgress and only reset by New Game.
+# saved by GameProgress and only reset by New Game. The full list is the
+# "Permanent Upgrades" tab of the Powerup Ideas Google Sheet.
 #
 # Load with `const Upgrades := preload("res://upgrades.gd")`.
 #
-# Each upgrade (one page of the menu each, in this order):
+# PAGES AND STEPS: every upgrade sits on a page of the menu (`page`) at a
+# step (`step`). A page shows its lowest step that isn't maxed yet; step 2
+# only shows up (and can be bought) once every step-1 upgrade on that page is
+# maxed, and so on - e.g. page 1 is Onsite Repairs, then Upgraded Onsite
+# Repairs. Several upgrades can share a page AND a step (page 9's three
+# Fusion Powers) - they're shown together, each with its own Buy button.
+#
+# Each upgrade:
 #   id           - saved key; also what the game reads (see the helpers below)
+#   page / step  - see above
 #   name / description
-#   max_level    - how many times it can be bought
+#   max_level    - how many times it can be bought (1 = a one-off unlock)
 #   cost         - medals per level
-#   value_text   - how the current value reads, "%s" = the value at that level
-#   per_level    - value added per level (for value_text)
-#   requirements - extra things needed before a level can be bought, on top
-#                  of the medals (e.g. secondary missions later). Each one:
-#                    {"from_level": 6, "id": "beat_badger", "text": "Beat the badger boss"}
-#                  = buying level 6 and up needs requirement "beat_badger".
-#                  Met once GameProgress.complete_requirement("beat_badger")
-#                  has been called (saved). None use this yet.
+#   value_text   - (optional) how the current value reads, "%s" = the value:
+#                  value_base + level * per_level. Left out for one-off
+#                  unlocks, which just read "Not bought yet" / "Unlocked".
+#   after        - (optional) other upgrade ids that must be MAXED before
+#                  this one can be bought (on top of the step before it).
+#   requirements - things the player has to have done before buying, on top
+#                  of the medals. Each is one of:
+#                    {"stat": "kills_yellow", "goal": 15, "text": "Destroy 15 bee enemies"}
+#                      - a lifetime count GameProgress keeps (get_stat()),
+#                        shown with progress ("7 / 15")
+#                    {"id": "beat_badger", "text": "Beat the badger boss"}
+#                      - met once GameProgress.complete_requirement() has
+#                        been called with that id
+#                  Add "from_level": N to only need it from level N up.
+#
+# Lifetime counts (GameProgress.get_stat(), all saved, all reset by New
+# Game, only counted during a run):
+#   transforms_<type>   absorbing an enemy of that type (yellow/hive/flower/gray)
+#   kills_<type>        killing an enemy of that type
+#   powerups_<type>     getting a power-up of that color (yellow/hive/flower/
+#                       gray/cross): picked up in a level, bought in the shop,
+#                       or the bonus gray card at the end of a level
+#   powerups_lv2 / powerups_lv3
+#                       a power-up reaching level 2 / 3 (once per power-up per run)
+#   runs_started / runs_won   runs started (New Game or Continue) / run's final node beaten
+#   shop_spent          $ spent in the shop
+#   health_healed       health healed (petals, Meticulous Mending, Onsite Repairs...)
 #
 # To add an upgrade: add an entry here, then read its level where it
 # matters with level_of("<id>").
 extends RefCounted
 
 const LEVEL_HEAL := "level_heal"
+const LEVEL_HEAL_2 := "level_heal_2"
 const FUSION_DOUBLE := "fusion_double"
+const FUSION_DOUBLE_2 := "fusion_double_2"
+const FUSION_TRIPLE := "fusion_triple"
+const BEE_EXPANSION_1 := "bee_expansion_1"
+const BEE_EXPANSION_2 := "bee_expansion_2"
+const HIVE_EXPANSION_1 := "hive_expansion_1"
+const HIVE_EXPANSION_2 := "hive_expansion_2"
+const FLOWER_EXPANSION_1 := "flower_expansion_1"
+const FLOWER_EXPANSION_2 := "flower_expansion_2"
+const EXTRA_LIFE_1 := "extra_life_1"
+const EXTRA_LIFE_2 := "extra_life_2"
+const AUTO_ENHANCE := "auto_enhance"
+const EXTRA_PACKS := "extra_packs"
+const EXTRA_BOTTOM := "extra_bottom"
+const BOGO_POGO := "bogo_pogo"
+const FUSION_HONEYED_POLLEN := "fusion_cross_pollen_sticky"
+const FUSION_SEEDED_POLLEN := "fusion_cross_pollen_seed"
+const FUSION_STICKY_ROOTS := "fusion_cross_sticky_seed"
+
+# Bogo Pogo: a free bottom-row shop item every time this much is spent in a run.
+const BOGO_POGO_SPEND := 30000
 
 const ALL := [
+	# ----- Page 1: Onsite Repairs -----
 	{
-		"id": LEVEL_HEAL,
-		"name": "Field Repairs",
+		"id": LEVEL_HEAL, "page": 1, "step": 1,
+		"name": "Onsite Repairs",
 		"description": "Heal part of your max health every time you clear a level. Adds to Meticulous Mending.",
-		"max_level": 10,
-		"cost": 1,
-		"per_level": 1,
-		"value_text": "%s%% of max health after each level",
+		"max_level": 10, "cost": 1,
+		"value_base": 0, "per_level": 1, "value_text": "%s%% of max health after each level",
 		"requirements": [],
 	},
 	{
-		"id": FUSION_DOUBLE,
-		"name": "Lucky Fusion",
+		"id": LEVEL_HEAL_2, "page": 1, "step": 2,
+		"name": "Upgraded Onsite Repairs",
+		"description": "Heal even more of your max health every time you clear a level.",
+		"max_level": 10, "cost": 2,
+		"value_base": 10, "per_level": 1, "value_text": "%s%% of max health after each level",
+		"requirements": [{"stat": "health_healed", "goal": 50, "text": "Heal 50 health in total"}],
+	},
+	# ----- Page 2: Rare Resources -----
+	{
+		"id": FUSION_DOUBLE, "page": 2, "step": 1,
+		"name": "Rare Resources",
 		"description": "When two bubbles combine into a power, there's a chance the power-up comes in at level 2 (two levels at once).",
-		"max_level": 10,
-		"cost": 1,
-		"per_level": 1,
-		"value_text": "%s%% chance of a level 2 power-up",
+		"max_level": 10, "cost": 1,
+		"value_base": 0, "per_level": 1, "value_text": "%s%% chance of a level 2 power-up",
+		"requirements": [{"stat": "powerups_lv2", "goal": 5, "text": "Get 5 power-ups to level 2"}],
+	},
+	{
+		"id": FUSION_DOUBLE_2, "page": 2, "step": 2,
+		"name": "Upgraded Rare Resources",
+		"description": "A bigger chance that a combined bubble's power-up comes in at level 2.",
+		"max_level": 10, "cost": 2,
+		"value_base": 10, "per_level": 1, "value_text": "%s%% chance of a level 2 power-up",
+		"requirements": [{"stat": "powerups_lv2", "goal": 20, "text": "Get 20 power-ups to level 2"}],
+	},
+	{
+		"id": FUSION_TRIPLE, "page": 2, "step": 3,
+		"name": "Elite Equipment",
+		"description": "When two bubbles combine into a power, there's a chance the power-up comes in at level 3 (three levels at once).",
+		"max_level": 5, "cost": 8,
+		"value_base": 0, "per_level": 1, "value_text": "%s%% chance of a level 3 power-up",
+		"requirements": [{"stat": "powerups_lv3", "goal": 20, "text": "Get 20 power-ups to level 3"}],
+	},
+	# ----- Page 3: Bee Powerup Expansion -----
+	{
+		"id": BEE_EXPANSION_1, "page": 3, "step": 1,
+		"name": "Bee Powerup Expansion 1",
+		"description": "Unlock more yellow power-ups: Pollen Haven, Safe Landing, Bubble Guard, Second Wind and Stinger.",
+		"max_level": 1, "cost": 5,
+		"requirements": [
+			{"stat": "transforms_yellow", "goal": 5, "text": "Transform into the bee 5 times"},
+			{"stat": "kills_yellow", "goal": 15, "text": "Destroy 15 bee enemies"},
+		],
+	},
+	{
+		"id": BEE_EXPANSION_2, "page": 3, "step": 2,
+		"name": "Bee Powerup Expansion 2",
+		"description": "Unlock more yellow power-ups: Long Shot, Hawkeyed and Focused Fire.",
+		"max_level": 1, "cost": 10,
+		"requirements": [
+			{"stat": "powerups_yellow", "goal": 15, "text": "Get 15 yellow power-ups"},
+			{"stat": "kills_yellow", "goal": 45, "text": "Destroy 45 bee enemies"},
+		],
+	},
+	# ----- Page 4: Hive Powerup Expansion -----
+	{
+		"id": HIVE_EXPANSION_1, "page": 4, "step": 1,
+		"name": "Hive Powerup Expansion 1",
+		"description": "Unlock more orange power-ups: Attracting Flys, Honey Stockpile, Structural Burst, Waxy Reconstruction and Power Comb.",
+		"max_level": 1, "cost": 5,
+		"requirements": [
+			{"stat": "transforms_hive", "goal": 5, "text": "Transform into the hive 5 times"},
+			{"stat": "kills_hive", "goal": 15, "text": "Destroy 15 hive enemies"},
+		],
+	},
+	{
+		"id": HIVE_EXPANSION_2, "page": 4, "step": 2,
+		"name": "Hive Powerup Expansion 2",
+		"description": "Unlock more orange power-ups: Architectural Integrity, Exceptional Fabrication and Bullet Shield.",
+		"max_level": 1, "cost": 10,
+		"requirements": [
+			{"stat": "powerups_hive", "goal": 15, "text": "Get 15 orange power-ups"},
+			{"stat": "kills_hive", "goal": 45, "text": "Destroy 45 hive enemies"},
+		],
+	},
+	# ----- Page 5: Flower Powerup Expansion -----
+	{
+		"id": FLOWER_EXPANSION_1, "page": 5, "step": 1,
+		"name": "Flower Powerup Expansion 1",
+		"description": "Unlock more white power-ups: Photosynthesis, Rebirth Budding, Jumping Bloom, Bubble Bloom and Speedy Synthesis.",
+		"max_level": 1, "cost": 5,
+		"requirements": [
+			{"stat": "transforms_flower", "goal": 5, "text": "Transform into the flower 5 times"},
+			{"stat": "kills_flower", "goal": 15, "text": "Destroy 15 flower enemies"},
+		],
+	},
+	{
+		"id": FLOWER_EXPANSION_2, "page": 5, "step": 2,
+		"name": "Flower Powerup Expansion 2",
+		"description": "Unlock more white power-ups: Bombastic Burst, Meticulous Mending and Sequential Shot.",
+		"max_level": 1, "cost": 10,
+		"requirements": [
+			{"stat": "powerups_flower", "goal": 15, "text": "Get 15 white power-ups"},
+			{"stat": "kills_flower", "goal": 45, "text": "Destroy 45 flower enemies"},
+		],
+	},
+	# ----- Page 6: Mechanical Rebirth -----
+	{
+		"id": EXTRA_LIFE_1, "page": 6, "step": 1,
+		"name": "Mechanical Rebirth",
+		"description": "Get an extra life: the first time you die in a run, you come back at full health instead.",
+		"max_level": 1, "cost": 10,
+		"requirements": [{"stat": "runs_started", "goal": 5, "text": "Play 5 runs"}],
+	},
+	{
+		"id": EXTRA_LIFE_2, "page": 6, "step": 2,
+		"name": "Mechanical Rebirth 2",
+		"description": "Get one more extra life (2 per run).",
+		"max_level": 1, "cost": 30,
+		"requirements": [{"stat": "runs_won", "goal": 3, "text": "Beat the solar system 3 times"}],
+	},
+	# ----- Page 7: Auto-Enhancements -----
+	{
+		"id": AUTO_ENHANCE, "page": 7, "step": 1,
+		"name": "Auto-Enhancements",
+		"description": "If you haven't earned 3 power-ups in a level, a random gray power-up is added to your end-of-level choice.",
+		"max_level": 1, "cost": 5,
+		"requirements": [{"stat": "powerups_gray", "goal": 5, "text": "Get 5 gray power-ups"}],
+	},
+	# ----- Page 8: Extra Inventory -----
+	{
+		"id": EXTRA_PACKS, "page": 8, "step": 1,
+		"name": "Extra Inventory",
+		"description": "The shop has three packs on the right side.",
+		"max_level": 1, "cost": 10,
+		"requirements": [{"stat": "shop_spent", "goal": 100000, "text": "Spend $100,000 at the shop", "money": true}],
+	},
+	{
+		"id": EXTRA_BOTTOM, "page": 8, "step": 2,
+		"name": "Extra Inventory II",
+		"description": "The shop has three items along the bottom.",
+		"max_level": 1, "cost": 10,
+		"requirements": [{"stat": "shop_spent", "goal": 1000000, "text": "Spend $1,000,000 at the shop", "money": true}],
+	},
+	{
+		"id": BOGO_POGO, "page": 8, "step": 3,
+		"name": "Bogo Pogo",
+		"description": "Every $30,000 you spend in the shop in a run earns you a free random item from the bottom of the shop.",
+		"max_level": 1, "cost": 30,
+		"requirements": [{"stat": "shop_spent", "goal": 5000000, "text": "Spend $5,000,000 at the shop", "money": true}],
+	},
+	# ----- Page 9: Fusion Powers (bought separately, all on one page) -----
+	{
+		"id": FUSION_HONEYED_POLLEN, "page": 9, "step": 1,
+		"name": "Fusion: Honeyed Pollen",
+		"description": "Yellow + orange bubbles can give the Honeyed Pollen mixed power-up.",
+		"max_level": 1, "cost": 20,
+		"after": [BEE_EXPANSION_2, HIVE_EXPANSION_2, FLOWER_EXPANSION_2],
+		"requirements": [],
+	},
+	{
+		"id": FUSION_SEEDED_POLLEN, "page": 9, "step": 1,
+		"name": "Fusion: Seeded Pollen",
+		"description": "Yellow + white bubbles can give the Seeded Pollen mixed power-up.",
+		"max_level": 1, "cost": 20,
+		"after": [BEE_EXPANSION_2, HIVE_EXPANSION_2, FLOWER_EXPANSION_2],
+		"requirements": [],
+	},
+	{
+		"id": FUSION_STICKY_ROOTS, "page": 9, "step": 1,
+		"name": "Fusion: Sticky Roots",
+		"description": "Orange + white bubbles can give the Sticky Roots mixed power-up.",
+		"max_level": 1, "cost": 20,
+		"after": [BEE_EXPANSION_2, HIVE_EXPANSION_2, FLOWER_EXPANSION_2],
 		"requirements": [],
 	},
 ]
@@ -63,18 +267,130 @@ static func level_of(id: String) -> int:
 	return GameProgress.get_upgrade_level(id)
 
 
+static func is_maxed(id: String) -> bool:
+	var u := get_upgrade(id)
+	return not u.is_empty() and level_of(id) >= int(u.max_level)
+
+
+static func owns(id: String) -> bool:
+	"""True once at least one level of this upgrade is bought."""
+	return level_of(id) > 0
+
+
+# ===== Pages =====
+
+static func pages() -> Array:
+	"""Page numbers in order."""
+	var out: Array = []
+	for u in ALL:
+		if not out.has(int(u.page)):
+			out.append(int(u.page))
+	out.sort()
+	return out
+
+
+static func _page_entries(page: int, step: int) -> Array:
+	var out: Array = []
+	for u in ALL:
+		if int(u.page) == page and int(u.step) == step:
+			out.append(u)
+	return out
+
+
+static func page_steps(page: int) -> Array:
+	var out: Array = []
+	for u in ALL:
+		if int(u.page) == page and not out.has(int(u.step)):
+			out.append(int(u.step))
+	out.sort()
+	return out
+
+
+static func current_step(page: int) -> int:
+	"""The lowest step on this page that isn't fully maxed (the last step
+	once everything is maxed)."""
+	var steps := page_steps(page)
+	for s in steps:
+		for u in _page_entries(page, s):
+			if not is_maxed(u.id):
+				return s
+	return steps.back() if not steps.is_empty() else 1
+
+
+static func current_entries(page: int) -> Array:
+	"""What the page shows right now (usually one upgrade)."""
+	return _page_entries(page, current_step(page))
+
+
+# ===== Buying =====
+
 static func value_text(upgrade: Dictionary, level: int) -> String:
-	return String(upgrade.value_text) % str(level * int(upgrade.per_level))
+	if not upgrade.has("value_text"):
+		return "Unlocked" if level > 0 else "Not bought yet"
+	var value := int(upgrade.get("value_base", 0)) + level * int(upgrade.get("per_level", 1))
+	return String(upgrade.value_text) % str(value)
+
+
+static func unmet_after(upgrade: Dictionary) -> Array:
+	"""Names of the upgrades that have to be maxed before this one (the
+	"after" list - the step before it on its page is already handled by the
+	page only showing it once that's done)."""
+	var out: Array = []
+	for id in upgrade.get("after", []):
+		if not is_maxed(String(id)):
+			out.append(String(get_upgrade(String(id)).get("name", id)))
+	return out
+
+
+static func requirement_progress(req: Dictionary) -> int:
+	if req.has("stat"):
+		return GameProgress.get_stat(String(req.stat))
+	return 1 if GameProgress.is_requirement_complete(String(req.get("id", ""))) else 0
+
+
+static func requirement_goal(req: Dictionary) -> int:
+	return int(req.get("goal", 1))
+
+
+static func requirement_met(req: Dictionary) -> bool:
+	return requirement_progress(req) >= requirement_goal(req)
+
+
+static func requirements_for(upgrade: Dictionary, next_level: int) -> Array:
+	"""Every requirement that applies to buying `next_level` (met or not)."""
+	var out: Array = []
+	for req in upgrade.get("requirements", []):
+		if next_level >= int(req.get("from_level", 1)):
+			out.append(req)
+	return out
 
 
 static func unmet_requirements(upgrade: Dictionary, next_level: int) -> Array:
-	"""Requirements (see the top of this file) still standing between the
-	player and buying `next_level`. Empty = only the medals are needed."""
 	var out: Array = []
-	for req in upgrade.get("requirements", []):
-		if next_level >= int(req.get("from_level", 1)) and not GameProgress.is_requirement_complete(String(req.get("id", ""))):
+	for req in requirements_for(upgrade, next_level):
+		if not requirement_met(req):
 			out.append(req)
 	return out
+
+
+static func requirement_line(req: Dictionary) -> String:
+	"""e.g. "Destroy 15 bee enemies (7 / 15)"."""
+	var text := String(req.get("text", ""))
+	if not req.has("stat"):
+		return text
+	var have := mini(requirement_progress(req), requirement_goal(req))
+	if req.get("money", false):
+		return "%s ($%s / $%s)" % [text, with_commas(have), with_commas(requirement_goal(req))]
+	return "%s (%d / %d)" % [text, have, requirement_goal(req)]
+
+
+static func with_commas(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
 
 
 ## Why the next level can't be bought right now ("" = it can).
@@ -82,6 +398,8 @@ static func cannot_buy_reason(upgrade: Dictionary) -> String:
 	var level := level_of(upgrade.id)
 	if level >= int(upgrade.max_level):
 		return "maxed"
+	if not unmet_after(upgrade).is_empty():
+		return "locked"
 	if not unmet_requirements(upgrade, level + 1).is_empty():
 		return "requirements"
 	if GameProgress.medals < int(upgrade.cost):
@@ -97,11 +415,21 @@ static func buy(upgrade: Dictionary) -> bool:
 
 # ===== What the game reads =====
 
-## Field Repairs: fraction of max health healed when a level is cleared.
+## Onsite Repairs (both steps): fraction of max health healed when a level is cleared.
 static func level_heal_fraction() -> float:
-	return level_of(LEVEL_HEAL) * 0.01
+	return (level_of(LEVEL_HEAL) + level_of(LEVEL_HEAL_2)) * 0.01
 
 
-## Lucky Fusion: chance a combined bubble's power-up gives 2 levels.
+## Rare Resources (both steps): chance a combined bubble's power-up gives 2 levels.
 static func fusion_double_chance() -> float:
-	return level_of(FUSION_DOUBLE) * 0.01
+	return (level_of(FUSION_DOUBLE) + level_of(FUSION_DOUBLE_2)) * 0.01
+
+
+## Elite Equipment: chance a combined bubble's power-up gives 3 levels.
+static func fusion_triple_chance() -> float:
+	return level_of(FUSION_TRIPLE) * 0.01
+
+
+## Mechanical Rebirth (both steps): extra lives per run.
+static func extra_lives() -> int:
+	return (1 if owns(EXTRA_LIFE_1) else 0) + (1 if owns(EXTRA_LIFE_2) else 0)
