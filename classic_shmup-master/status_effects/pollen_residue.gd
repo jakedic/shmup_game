@@ -3,8 +3,10 @@
 ## shot flies through one of its own pollen puffs (see
 ## bullets/bullet_pollen_puff.gd - _burst()).
 ##
-## Any enemy that passes through the patch gets ONE roll (per patch) at
-## POLLINATE_CHANCE to become pollinated. The patch lasts DURATION seconds,
+## Any enemy that passes through the patch becomes pollinated (no roll -
+## changed from a 50% chance on 2026-12-11). Residue pollination lasts until
+## the enemy dies, so it also turns a timed pollination from Secondary Shot:
+## Pollen into a lasting one. The patch lasts DURATION seconds,
 ## fading out over the last FADE_TIME, then disappears.
 ##
 ## Also left by the Pollen Trail (player/player_pollen_trail.gd) and Pollen
@@ -19,7 +21,6 @@ extends Node2D
 const RADIUS := 26.0
 const DURATION := 2.5
 const FADE_TIME := 0.5
-const POLLINATE_CHANCE := 0.5
 const COLOR := Color(1.0, 0.85, 0.2)
 const SPECK_COUNT := 22
 
@@ -27,7 +28,7 @@ var radius := RADIUS
 var duration := DURATION
 var show_outline := true   # the trail turns this off so it reads as one smear, not a chain of rings
 var _t := 0.0
-var _rolled := {}          # enemy instance id -> true (each enemy rolls once)
+var _rolled := {}          # enemy instance id -> true (each enemy is checked once per patch)
 var _specks: Array = []    # [Vector2 offset, float size] for the drawing
 
 
@@ -60,10 +61,7 @@ func _process(delta: float) -> void:
 		_rolled[id] = true
 		if not enemy.has_method("apply_status_effect") or not enemy.has_method("has_status_effect"):
 			continue
-		if enemy.has_status_effect(StatusEffects.POLLINATED):
-			continue
-		if randf() < POLLINATE_CHANCE:
-			enemy.apply_status_effect(StatusEffects.POLLINATED, {})
+		enemy.apply_status_effect(StatusEffects.POLLINATED, {})
 	queue_redraw()
 
 

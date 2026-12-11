@@ -3,7 +3,8 @@
 ## status_effects/status_effect_registry.gd).
 ##
 ## Inflicted by pollen bullets / puffs / residue / Cross-Pollination etc. via
-## Bullet's generic status_effect_name / status_effect_chance, or
+## Bullet's generic status_effect_name / status_effect_chance /
+## status_effect_data, or
 ## apply_status_effect() directly - this handler doesn't care where it came
 ## from.
 ##
@@ -15,7 +16,12 @@
 ##     of pollen residue (status_effects/pollen_residue.gd, DEATH_RESIDUE_*)
 ##     where it was - enemies passing through can get pollinated in turn.
 ##     Widespread Powder makes the patch bigger (x1.25 / 1.5 / 1.75).
-##   - Pollination isn't used up by hits; it lasts until the enemy dies.
+##   - Pollination isn't used up by hits. It lasts until the enemy dies,
+##     EXCEPT when it comes from Secondary Shot: Pollen, which passes
+##     {"duration": seconds} as the apply data (4 / 6 / 7s by level). A
+##     timed pollination wears off after that long; another timed hit
+##     restarts the countdown but never shortens it, and any lasting
+##     pollination (residue, cone, puff...) replaces it for good.
 ##
 ## (Removed 2026-12-10: shots bouncing from a pollinated enemy to the next,
 ## the 50% bonus damage roll, and the Pollen Reach / Spore Scatter stats
@@ -37,13 +43,46 @@ const DEATH_RESIDUE_DURATION := 2.5
 # bursts) - unrelated to the bounce radius.
 const EXPLOSION_RADIUS := 40.0
 
+const STATUS_NAME := "pollinated"   # same as StatusEffects.POLLINATED
+const TIMER_NAME := "PollinatedTimer"
 
-func on_apply(enemy: BaseEnemy, _data: Dictionary) -> void:
-	if enemy.get_node_or_null("PollinatedVisual"):
-		return  # already showing the visual, nothing more to do
-	var visual := PollenVisual.new()
-	visual.name = "PollinatedVisual"
-	enemy.add_child(visual)
+
+func on_apply(enemy: BaseEnemy, data: Dictionary) -> void:
+	"""Newly pollinated. Timed if data has a "duration", lasting otherwise."""
+	if enemy.get_node_or_null("PollinatedVisual") == null:
+		var visual := PollenVisual.new()
+		visual.name = "PollinatedVisual"
+		enemy.add_child(visual)
+	var duration := float(data.get("duration", 0.0))
+	if duration > 0.0:
+		_start_timer(enemy, duration)
+
+
+func on_reapply(enemy: BaseEnemy, data: Dictionary) -> void:
+	"""Already pollinated. A lasting one is never cut back to timed; a timed
+	one becomes lasting if this hit is lasting, otherwise its countdown is
+	restarted (never shortened)."""
+	var timer := enemy.get_node_or_null(TIMER_NAME) as Timer
+	if timer == null:
+		return   # already lasting
+	var duration := float(data.get("duration", 0.0))
+	if duration <= 0.0:
+		timer.stop()   # now lasts until the enemy dies
+		timer.name = TIMER_NAME + "_old"
+		timer.queue_free()
+	elif timer.is_stopped() or timer.time_left < duration:
+		timer.start(duration)
+
+
+func _start_timer(enemy: BaseEnemy, duration: float) -> void:
+	var timer := Timer.new()
+	timer.name = TIMER_NAME
+	timer.one_shot = true   # pauses with the game, like everything else in a level
+	enemy.add_child(timer)
+	timer.timeout.connect(func():
+		if is_instance_valid(enemy):
+			enemy.remove_status_effect(STATUS_NAME))
+	timer.start(duration)
 
 
 func damage_taken_mult() -> float:
@@ -51,9 +90,10 @@ func damage_taken_mult() -> float:
 
 
 func on_remove(enemy: BaseEnemy) -> void:
-	var visual := enemy.get_node_or_null("PollinatedVisual")
-	if visual:
-		visual.queue_free()
+	for node_name in ["PollinatedVisual", TIMER_NAME]:
+		var node := enemy.get_node_or_null(node_name)
+		if node:
+			node.queue_free()
 
 
 func on_owner_died(enemy: BaseEnemy, _context: Dictionary) -> void:

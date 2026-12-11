@@ -313,6 +313,15 @@ func complete_requirement(id: String) -> void:
 	save_game()
 
 
+# TEMPORARY (2026-12-10, for testing): upgrades New Game starts with already
+# bought - Onsite Repairs maxed (10/10, not the Upgraded step) and
+# Mechanical Rebirth (step 1). Empty this to go back to starting with none.
+const TEMP_NEW_GAME_UPGRADES := {
+	"level_heal": 10,
+	"extra_life_1": 1,
+}
+
+
 func new_game() -> void:
 	"""Title screen New Game: forget all saved progress and start a fresh run
 	(which opens on the tutorial's dialogue, where the player can choose to
@@ -320,6 +329,10 @@ func new_game() -> void:
 	tutorial_seen = false
 	medals = 0
 	upgrade_levels = {}
+	# TEMPORARY (2026-12-10, for testing): New Game starts with these
+	# permanent upgrades already bought. Set to {} (or delete) to undo.
+	for id in TEMP_NEW_GAME_UPGRADES:
+		upgrade_levels[id] = TEMP_NEW_GAME_UPGRADES[id]
 	completed_requirements = []
 	lifetime_stats = {}
 	medals_changed.emit(medals)

@@ -26,12 +26,12 @@ func _ready():
 	damage = 1
 	max_distance = 220.0
 	bullet_color = Color(1.0, 0.85, 0.2)  # pollen yellow
-	# 20% chance per hit to inflict "pollinated" (see
-	# status_effects/pollinated_status.gd). Generic Bullet plumbing -
-	# handle_enemy_collision() in bullet_base.gd rolls this and calls
-	# apply_status_effect() on whatever it hits.
+	# Every hit inflicts "pollinated" (see status_effects/pollinated_status.gd)
+	# for a few seconds - PlayerPollenShot sets status_effect_data to
+	# {"duration": Stats "pollen"/"pollination_duration"} (4 / 6 / 7s).
 	status_effect_name = StatusEffects.POLLINATED
-	status_effect_chance = 0.2
+	status_effect_chance = 1.0
+	status_effect_data = {"duration": 4.0}
 	_wiggle_phase = randf() * TAU
 	apply_visuals()
 	custom_ready()

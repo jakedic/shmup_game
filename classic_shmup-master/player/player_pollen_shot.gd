@@ -65,8 +65,12 @@ static func _spawn_one(player: Player, spawn_pos: Vector2, p: Dictionary) -> voi
 		bullet.wiggle_amplitude = p.get("wiggle_amplitude", 10.0)
 	if "wiggle_frequency" in bullet:
 		bullet.wiggle_frequency = p.get("wiggle_frequency", 6.0)
+	# Every hit pollinates, for pollination_duration seconds (the power-up's
+	# level: 4 / 6 / 7s - see status_effects/pollinated_status.gd).
 	if "status_effect_chance" in bullet:
-		bullet.status_effect_chance = p.get("status_effect_chance", 0.2)
+		bullet.status_effect_chance = 1.0
+	if "status_effect_data" in bullet:
+		bullet.status_effect_data = {"duration": float(p.get("pollination_duration", 4.0))}
 
 	if bullet.has_method("start"):
 		bullet.start(spawn_pos, Vector2.UP)

@@ -26,36 +26,36 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "yellow_pollen_shot",
 		"name": "Secondary Shot: Pollen",
-		"description": "While holding shoot, the ship also fires wiggling pollen balls from its left and right sides. They barely do damage, but each hit may pollinate the enemy.",
+		"description": "While holding shoot, the ship also fires wiggling pollen balls from its left and right sides. They barely do damage, but every hit pollinates the enemy for a few seconds.",
 		"levels": [
-			{"summary": "20% pollination per hit", "stats": {"player": {"has_pollen_shot": {"op": "set", "value": true}}, "pollen": {"status_effect_chance": {"op": "set", "value": 0.2}}}},
-			{"summary": "30% pollination per hit", "stats": {"player": {"has_pollen_shot": {"op": "set", "value": true}}, "pollen": {"status_effect_chance": {"op": "set", "value": 0.3}}}},
-			{"summary": "40% pollination per hit", "stats": {"player": {"has_pollen_shot": {"op": "set", "value": true}}, "pollen": {"status_effect_chance": {"op": "set", "value": 0.4}}}},
+			{"summary": "Pollination lasts 4s", "stats": {"player": {"has_pollen_shot": {"op": "set", "value": true}}, "pollen": {"pollination_duration": {"op": "set", "value": 4.0}}}},
+			{"summary": "Pollination lasts 6s", "stats": {"player": {"has_pollen_shot": {"op": "set", "value": true}}, "pollen": {"pollination_duration": {"op": "set", "value": 6.0}}}},
+			{"summary": "Pollination lasts 7s", "stats": {"player": {"has_pollen_shot": {"op": "set", "value": true}}, "pollen": {"pollination_duration": {"op": "set", "value": 7.0}}}},
 		],
 	},
 	{
 		"id": "yellow_piercing_pollen",
 		"name": "Cross-Pollination",
-		"description": "The first enemy your main shot hits sprays a cone of pollen behind it. Each other enemy in the cone may become pollinated and leaves a patch of pollen residue where it was.",
+		"description": "The first enemy your main shot hits sprays a cone of pollen behind it. Every other enemy in the cone becomes pollinated and leaves a patch of pollen residue where it was.",
 		"levels": [
-			{"summary": "20% per enemy in the cone", "stats": {"bullet": {
+			{"summary": "Residue lasts 2.5s", "stats": {"bullet": {
 				"status_effect_name": {"op": "set", "value": "pollinated"},
 				"pollen_cone_enabled": {"op": "set", "value": true},
-				"pollen_cone_chance": {"op": "set", "value": 0.2},
+				"pollen_cone_residue_mult": {"op": "set", "value": 1.0},
 				"pollen_cone_range": {"op": "set", "value": 60.0},
 				"pollen_cone_angle_degrees": {"op": "set", "value": 70.0},
 			}}},
-			{"summary": "30% per enemy in the cone", "stats": {"bullet": {
+			{"summary": "Residue lasts ~3.1s", "stats": {"bullet": {
 				"status_effect_name": {"op": "set", "value": "pollinated"},
 				"pollen_cone_enabled": {"op": "set", "value": true},
-				"pollen_cone_chance": {"op": "set", "value": 0.3},
+				"pollen_cone_residue_mult": {"op": "set", "value": 1.25},
 				"pollen_cone_range": {"op": "set", "value": 60.0},
 				"pollen_cone_angle_degrees": {"op": "set", "value": 70.0},
 			}}},
-			{"summary": "40% per enemy in the cone", "stats": {"bullet": {
+			{"summary": "Residue lasts 3.75s", "stats": {"bullet": {
 				"status_effect_name": {"op": "set", "value": "pollinated"},
 				"pollen_cone_enabled": {"op": "set", "value": true},
-				"pollen_cone_chance": {"op": "set", "value": 0.4},
+				"pollen_cone_residue_mult": {"op": "set", "value": 1.5},
 				"pollen_cone_range": {"op": "set", "value": 60.0},
 				"pollen_cone_angle_degrees": {"op": "set", "value": 70.0},
 			}}},
@@ -64,7 +64,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "yellow_pollen_trail",
 		"name": "Pollen Trail",
-		"description": "While you move, you drop a patch of pollen about once a second, just behind where you've been. Enemies passing through it have a 50% chance to become pollinated.",
+		"description": "While you move, you drop a patch of pollen about once a second, just behind where you've been. Enemies passing through it become pollinated.",
 		"levels": [
 			{"summary": "Residue lasts 2.5s", "stats": {"pollen": {"trail_duration_mult": {"op": "set", "value": 1.0}}}},
 			{"summary": "Residue lasts ~3.1s", "stats": {"pollen": {"trail_duration_mult": {"op": "set", "value": 1.25}}}},
@@ -74,7 +74,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "yellow_pollen_pop",
 		"name": "Spore Burst",
-		"description": "Jumping on a bubble leaves pollen over the whole blast area. Enemies passing through it have a 50% chance to become pollinated.",
+		"description": "Jumping on a bubble leaves pollen over the whole blast area. Enemies passing through it become pollinated.",
 		"levels": [
 			{"summary": "Residue lasts 2.5s", "stats": {"pollen": {"jump_pop_residue_mult": {"op": "set", "value": 1.0}}}},
 			{"summary": "Residue lasts ~3.1s", "stats": {"pollen": {"jump_pop_residue_mult": {"op": "set", "value": 1.25}}}},
@@ -84,7 +84,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "yellow_pollen_wake",
 		"name": "Pollinated Orb",
-		"description": "A fully charged bubble leaves a trail of pollen behind it until it runs out of charges. Enemies passing through have a 50% chance to become pollinated.",
+		"description": "A fully charged bubble leaves a trail of pollen behind it until it runs out of charges. Enemies passing through become pollinated.",
 		"levels": [
 			{"summary": "Trail lasts 2.5s", "stats": {"pollen": {"bubble_trail_duration_mult": {"op": "set", "value": 1.0}}}},
 			{"summary": "Trail lasts ~3.1s", "stats": {"pollen": {"bubble_trail_duration_mult": {"op": "set", "value": 1.25}}}},
@@ -735,8 +735,9 @@ const DEFAULT_ACCENT_COLOR := Color(0.54901961, 0.85098039, 1.0)
 ## ===== GRAY POWER-UPS =====
 ##
 ## A second, separate pool from POWERUPS_BY_ENEMY_TYPE - plain, dependable
-## power-ups (more damage, more speed, more health, penetration) that are
-## NEVER offered in the shop. Granted by gray-form power bubbles, and exactly
+## power-ups (more damage, more speed, more health, penetration). Offered as
+## shop cards alongside the colored ones (since 2026-12-11 - see
+## get_all_available_powerups()). Granted by gray-form power bubbles, and exactly
 ## one random gray power-up is added to the end-of-level choice popup
 ## whenever the player earned fewer than BaseLevel.MAX_POWERUP_CHOICES
 ## power-ups that level (including zero) - see
@@ -911,11 +912,11 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "gray_bubble_charges",
 		"name": "Bubble Charger",
-		"description": "Bubbles can hold more charges when you shoot them (normally 3).",
+		"description": "Bubbles can hold more charges when you shoot them (normally 3). Also increases the number of bounces it takes for the bubble to pop on its own.",
 		"levels": [
-			{"summary": "Bubble charges +1 (4)", "stats": {"bubble": {"shot_charge_max": {"op": "add", "value": 1}}}},
-			{"summary": "Bubble charges +2 (5)", "stats": {"bubble": {"shot_charge_max": {"op": "add", "value": 2}}}},
-			{"summary": "Bubble charges +3 (6)", "stats": {"bubble": {"shot_charge_max": {"op": "add", "value": 3}}}},
+			{"summary": "Bubble charges +1 (4), +5 bounces", "stats": {"bubble": {"shot_charge_max": {"op": "add", "value": 1}, "bounce_pop_bonus": {"op": "add", "value": 5}}}},
+			{"summary": "Bubble charges +2 (5), +5 bounces", "stats": {"bubble": {"shot_charge_max": {"op": "add", "value": 2}, "bounce_pop_bonus": {"op": "add", "value": 5}}}},
+			{"summary": "Bubble charges +3 (6), +5 bounces", "stats": {"bubble": {"shot_charge_max": {"op": "add", "value": 3}, "bounce_pop_bonus": {"op": "add", "value": 5}}}},
 		],
 	},
 ]
@@ -959,8 +960,9 @@ static func get_powerups_for_enemy_type(enemy_type: String) -> Array:
 	no power-ups defined yet. Use get_available_powerups_for_enemy_type()
 	when picking what a bubble can actually grant right now."""
 	# Gray-form bubbles (from absorbing a gray enemy) grant gray power-ups.
-	# Handled here rather than by adding "gray" to POWERUPS_BY_ENEMY_TYPE,
-	# so gray power-ups still never show up in the shop.
+	# Handled here rather than by adding "gray" to POWERUPS_BY_ENEMY_TYPE
+	# (which other code walks for the colored types only); the shop adds the
+	# gray pool itself in get_all_available_powerups().
 	if enemy_type == "gray":
 		return GRAY_POWERUPS
 	return POWERUPS_BY_ENEMY_TYPE.get(enemy_type, [])
@@ -1009,6 +1011,87 @@ const UPGRADE_LOCKS := {
 }
 
 
+# ===== SHOP PRICES =====
+# What each power-up card costs in the shop. Matches the "Shop price" column
+# of the Color Powerups Sheets tab - change a number there and here.
+# Any power-up not listed costs DEFAULT_SHOP_PRICE. The price is also what a
+# power-up scraps for (levels/shop.gd). Mixed power-ups are never shop cards
+# and aren't listed (they scrap for the default).
+const DEFAULT_SHOP_PRICE := 5000
+const SHOP_PRICES := {
+	# Gray
+	"gray_speed_up": 3000,
+	"gray_damage_up": 3000,
+	"gray_health_up": 3000,
+	"gray_penetration": 3000,
+	"gray_shot_speed": 3000,
+	"gray_shot_range": 3000,
+	"gray_fire_rate": 3000,
+	"gray_jump_damage": 3000,
+	"gray_jump_radius": 3000,
+	"gray_bubble_charge_damage": 3000,
+	"gray_bubble_jump_pop": 3000,
+	"gray_jump_cooldown": 3000,
+	"gray_armor": 3000,
+	"gray_homing": 3000,
+	"gray_kill_score": 7000,
+	"gray_bubble_charges": 3000,
+	# Yellow (bee)
+	"yellow_pollen_shot": 5000,
+	"yellow_piercing_pollen": 5000,
+	"yellow_pollen_trail": 5000,
+	"yellow_pollen_pop": 5000,
+	"yellow_pollen_wake": 5000,
+	"yellow_pollen_haven": 5000,
+	"yellow_wide_bloom": 5000,
+	"yellow_pollen_split": 5000,
+	"yellow_safe_landing": 5000,
+	"yellow_bubble_guard": 5000,
+	"yellow_second_wind": 5000,
+	"yellow_stinger": 5000,
+	"yellow_long_shot": 5000,
+	"yellow_bullseye": 5000,
+	"yellow_heavy_rounds": 5000,
+	# Orange (hive)
+	"hive_honey_shot": 5000,
+	"hive_sticky_burst": 5000,
+	"hive_gooey_landing": 5000,
+	"hive_adhesive_bubble": 5000,
+	"hive_gooey_liftoff": 5000,
+	"hive_extra_sticky": 5000,
+	"hive_flies": 5000,
+	"hive_stockpile": 5000,
+	"hive_structural_burst": 5000,
+	"hive_waxy_reconstruction": 5000,
+	"hive_power_comb": 5000,
+	"hive_architectural_integrity": 5000,
+	"hive_fabrication": 5000,
+	"hive_bullet_shield": 5000,
+	"hive_split_shot": 5000,
+	# White (flower)
+	"white_flower_laser": 5000,
+	"white_spreading_roots": 5000,
+	"white_seed_dispersal": 5000,
+	"white_germination_blast": 5000,
+	"white_seed_carrier": 5000,
+	"white_growing_nutrients": 5000,
+	"white_healing_petals": 5000,
+	"white_photosynthesis": 5000,
+	"white_rebirth_budding": 5000,
+	"white_jumping_bloom": 5000,
+	"white_bubble_bloom": 5000,
+	"white_speedy_synthesis": 5000,
+	"white_bombastic_burst": 5000,
+	"white_meticulous_mending": 5000,
+	"white_sequential_shot": 5000,
+}
+
+
+static func get_shop_price(powerup_id: String) -> int:
+	"""Shop card price for this power-up (SHOP_PRICES, else the default)."""
+	return int(SHOP_PRICES.get(powerup_id, DEFAULT_SHOP_PRICE))
+
+
 static func is_locked(powerup_id: String) -> bool:
 	"""True if a permanent upgrade still has to be bought before this
 	power-up can come up at random. Nothing is locked in Test-menu launches."""
@@ -1050,14 +1133,16 @@ static func get_available_powerups_for_enemy_type(enemy_type: String) -> Array:
 
 
 static func get_all_available_powerups() -> Array:
-	"""Every power-up, across every enemy type's pool, the player is
-	currently eligible for (see get_available_powerups_for_enemy_type()) -
-	the FULL pool the overworld shop offers from (see
+	"""Every power-up, across every enemy type's pool PLUS the gray pool, the
+	player is currently eligible for (see get_available_powerups_for_enemy_type())
+	- the FULL pool the overworld shop offers from (see
 	get_random_shop_offers() / levels/shop.gd), as opposed to a single power
-	bubble which only draws from one enemy type at a time."""
+	bubble which only draws from one enemy type at a time. Mixed power-ups
+	are never included."""
 	var all: Array = []
 	for enemy_type in POWERUPS_BY_ENEMY_TYPE:
 		all.append_array(get_available_powerups_for_enemy_type(enemy_type))
+	all.append_array(get_available_powerups_for_enemy_type("gray"))
 	return all
 
 

@@ -43,6 +43,9 @@ const LONG_SHOT_DISTANCE_UNIT := 125.0   # = the base shot range
 # status_effect_chance = 0.2.
 @export var status_effect_name: String = ""  # empty = doesn't inflict anything
 @export var status_effect_chance: float = 0.0  # 0.0-1.0 chance per hit
+# Passed to apply_status_effect() with the status - e.g. Secondary Shot:
+# Pollen sends {"duration": s} so its pollination wears off.
+var status_effect_data: Dictionary = {}
 # If true, this bullet won't try to inflict its status effect on the very
 # first enemy it hits - only on enemies hit afterward via piercing. No effect
 # on a non-piercing bullet, since it never gets a "second hit" anyway.
@@ -51,11 +54,13 @@ const LONG_SHOT_DISTANCE_UNIT := 125.0   # = the base shot range
 # Cross-Pollination power-up (see yellow_piercing_pollen in
 # player/player_powerups.gd). When enabled, the moment this bullet hits its
 # first enemy, it releases a cone-shaped burst of pollen that continues on
-# past that enemy - every other enemy caught in the cone independently rolls
-# pollen_cone_chance to be pollinated (using this bullet's status_effect_name,
-# so it stays in sync with whatever status the power-up is actually granting).
+# past that enemy - every other enemy caught in the cone becomes pollinated
+# (using this bullet's status_effect_name, so it stays in sync with whatever
+# status the power-up is actually granting) and leaves a patch of pollen
+# residue lasting POLLEN_RESIDUE DURATION x pollen_cone_residue_mult
+# (1 / 1.25 / 1.5 by level).
 @export var pollen_cone_enabled: bool = false
-@export var pollen_cone_chance: float = 0.0
+@export var pollen_cone_residue_mult: float = 1.0
 @export var pollen_cone_range: float = 60.0
 @export var pollen_cone_angle_degrees: float = 70.0
 # Each enemy the cone pollinates also leaves a patch of pollen residue where
@@ -408,7 +413,7 @@ func _spawn_split_shot(from_pos: Vector2, target: Node2D) -> void:
 	GameShell.game_root().add_child(copy)
 	# Set after add_child - bullet scripts reset some stats in _ready().
 	for prop in ["damage", "speed", "max_distance", "pierce_count", "penetration_count", "distance_damage_bonus",
-			"status_effect_name", "status_effect_chance", "face_direction", "modulate"]:
+			"status_effect_name", "status_effect_chance", "status_effect_data", "face_direction", "modulate"]:
 		if prop in copy:
 			copy.set(prop, get(prop))
 	copy.homing_enabled = false
@@ -512,7 +517,7 @@ func _maybe_inflict_status_effect(target) -> void:
 	if not target.has_method("apply_status_effect"):
 		return
 	if randf() < status_effect_chance:
-		target.apply_status_effect(status_effect_name, {})
+		target.apply_status_effect(status_effect_name, status_effect_data.duplicate())
 
 func _enemy_blocks_pierce(target) -> bool:
 	"""Whether `target`'s current status (if any) means this hit shouldn't
@@ -523,11 +528,11 @@ func _release_pollen_cone(origin: Vector2, hit_enemy) -> void:
 	"""Cross-Pollination power-up (yellow_piercing_pollen in
 	player/player_powerups.gd). Called once, right after this bullet hits the
 	first enemy it ever hits: sprays a cone of pollen continuing on past that
-	enemy (in this bullet's own direction of travel), and rolls
-	pollen_cone_chance independently against every OTHER enemy caught inside
-	the cone - using this bullet's own status_effect_name, so it always
-	matches whatever status the power-up is actually granting."""
-	if not pollen_cone_enabled or status_effect_name == "" or pollen_cone_chance <= 0.0:
+	enemy (in this bullet's own direction of travel). Every OTHER enemy
+	caught inside the cone gets this bullet's status_effect_name (so it always
+	matches whatever status the power-up is actually granting) and leaves a
+	patch of residue lasting its base time x pollen_cone_residue_mult."""
+	if not pollen_cone_enabled or status_effect_name == "":
 		return
 	var cone_dir: Vector2 = direction
 	_spawn_pollen_cone_visual(origin, cone_dir)
@@ -543,11 +548,11 @@ func _release_pollen_cone(origin: Vector2, hit_enemy) -> void:
 			continue
 		if abs(cone_dir.angle_to(offset.normalized())) > half_angle_rad:
 			continue
-		if randf() < pollen_cone_chance:
-			other.apply_status_effect(status_effect_name, {})
-			var residue: Node2D = POLLEN_RESIDUE_SCRIPT.new()
-			GameShell.game_root().add_child(residue)
-			residue.global_position = other.global_position
+		other.apply_status_effect(status_effect_name, {})
+		var residue: Node2D = POLLEN_RESIDUE_SCRIPT.new()
+		residue.duration = POLLEN_RESIDUE_SCRIPT.DURATION * maxf(pollen_cone_residue_mult, 1.0)
+		GameShell.game_root().add_child(residue)
+		residue.global_position = other.global_position
 
 func _spawn_pollen_cone_visual(origin: Vector2, cone_dir: Vector2) -> void:
 	"""Purely cosmetic - a short-lived fading wedge showing where the pollen

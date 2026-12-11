@@ -17,14 +17,16 @@ const Upgrades := preload("res://upgrades.gd")
 ##
 ##   +---------------------------------------------+---------------+
 ##   | * SHOP *                          $ 5000     |               |
-##   |  [power-up] [power-up] [power-up]  (5000)   |  [pack] 1500  |
+##   |  [power-up] [power-up] [power-up]  ($ each) |  [pack] 1500  |
 ##   |                                             |  [pack] 1500  |
 ##   |  [bottom item]        [bottom item]         |               |
 ##   |                    [ LEAVE SHOP ]                           |
 ##   +-------------------------------------------------------------+
 ##
 ##   Power-ups (3)  - random power-ups (PlayerPowerUps.get_random_shop_offers()),
-##                    card border and name in the power-up's color. CARD_COST.
+##                    card border and name in the power-up's color. Each power-up has
+##                    its own price: PlayerPowerUps.SHOP_PRICES (default
+##                    DEFAULT_SHOP_PRICE), the "Shop price" column of the sheet.
 ##   Packs (2)      - a colored square; buying it gives a random power-up of
 ##                    that color (yellow / orange / white / gray). Each pack
 ##                    also rolls a rarity (RARITY_WEIGHTS): common = +1 level
@@ -59,7 +61,6 @@ const Upgrades := preload("res://upgrades.gd")
 ## you change the weights.
 
 const STAR_COUNT := 70
-const CARD_COST := 5000
 const PACK_COST := 1500   # common pack - see PACK_TIERS
 const OFFER_COUNT := 3
 const PACK_COUNT := 2     # +1 with the Extra Inventory permanent upgrade
@@ -82,8 +83,11 @@ const PACK_TIERS := {
 	"very rare": {"cost": 2500, "level": 3, "label": "LIMITED", "border": Color(1.0, 0.85, 0.35)},
 }
 
-# What a power-up you own is worth when scrapped, by level (index = level).
-const SCRAP_WORTH := [0, 5000, 7500, 10000]
+# What a power-up you own is worth when scrapped: its shop price
+# (PlayerPowerUps.get_shop_price()) times this, by level (index = level).
+# Lv1 = the price, Lv2 = 1.5x, Lv3 = 2x. Gray power-ups have prices there too
+# (scrap only); mixed (two-color) ones use the default price and count as Lv1.
+const SCRAP_LEVEL_MULT := [0.0, 1.0, 1.5, 2.0]
 
 # Bottom-row items (BOTTOM_COUNT of these, different, drawn by rarity).
 const BOTTOM_ITEMS := [
@@ -96,11 +100,15 @@ const BOTTOM_ITEMS := [
 	{"id": "gray_choice", "name": "Gray Pick", "cost": 3000, "rarity": "common",
 		"description": "A gray stat power-up of your choice (or +1 level if you have it)."},
 	{"id": "scrap_random", "name": "Scrapper's Choice", "cost": 500, "rarity": "common",
-		"description": "Scraps a random power-up you own for its full worth (Lv1 $5000, Lv2 $7500, Lv3 $10000)."},
+		"description": "Scraps a random power-up you own for its full worth (its shop price; x1.5 at Lv2, x2 at Lv3)."},
 	{"id": "scrap_choice", "name": "Targeted Scrapper", "cost": 500, "rarity": "common",
-		"description": "Scrap a power-up of your choice for half its worth (Lv1 $2500, Lv2 $3750, Lv3 $5000)."},
+		"description": "Scrap a power-up of your choice for half its worth (half its shop price; x1.5 at Lv2, x2 at Lv3)."},
 	{"id": "recycler", "name": "Recycler", "cost": 1500, "rarity": "common",
 		"description": "Lower one power-up by 1 level (lost if it's Lv1) to raise another you own by 2 levels."},
+	{"id": "heal_common", "name": "Common Recovery", "cost": 1000, "rarity": "common", "heal": 0.2,
+		"description": "Heal 20% of your max health."},
+	{"id": "heal_rare", "name": "Rare Recovery", "cost": 2000, "rarity": "common", "heal": 0.4,
+		"description": "Heal 40% of your max health."},
 ]
 
 const MARGIN := 8.0
@@ -441,10 +449,14 @@ func _grant(powerup_id: String) -> void:
 func _buy_card(i: int) -> void:
 	if card_bought[i]:
 		return
-	if not _pay(CARD_COST):
+	if not _pay(_card_cost(i)):
 		return
 	_grant(offered[i].get("id", ""))
 	card_bought[i] = true
+
+
+func _card_cost(i: int) -> int:
+	return PlayerPowerUps.get_shop_price(String(offered[i].get("id", "")))
 
 
 func _pack_pool(pack_type: String, target_level: int = 1) -> Array:
@@ -503,7 +515,8 @@ func _owned_level(p: Dictionary) -> int:
 
 
 func _scrap_worth(p: Dictionary) -> int:
-	return int(SCRAP_WORTH[clampi(_owned_level(p), 1, SCRAP_WORTH.size() - 1)])
+	var lv := clampi(_owned_level(p), 1, SCRAP_LEVEL_MULT.size() - 1)
+	return int(round(PlayerPowerUps.get_shop_price(String(p.get("id", ""))) * SCRAP_LEVEL_MULT[lv]))
 
 
 func _scrap(p: Dictionary, full: bool) -> int:
@@ -551,6 +564,9 @@ func _bottom_options(item_id: String) -> Array:
 			return _gray_pool()
 		"scrap_random", "scrap_choice":
 			return _owned_run_powerups()
+		"heal_common", "heal_rare":
+			# Only when you're not already at full health.
+			return [{}] if _health_fraction() < 1.0 else []
 		"recycler":
 			# Needs something to give up AND a different power-up to raise.
 			if _owned_upgradable().is_empty() or _owned_run_powerups().size() < 2:
@@ -566,6 +582,8 @@ func _empty_message(item_id: String) -> String:
 		return "No gray power-ups left"
 	if item_id == "recycler":
 		return "Need 2 power-ups (one can level up)"
+	if item_id.begins_with("heal"):
+		return "Health is already full"
 	return "No power-ups to scrap"
 
 
@@ -610,6 +628,8 @@ func _open_picker(bottom_index: int, item: Dictionary, options: Array, free: boo
 func _apply_random_bottom(item_id: String, options: Array) -> String:
 	"""Random Upgrade / Gray Booster / Scrapper's Choice: do it now and
 	return what it gave (for the "Got:" text)."""
+	if item_id.begins_with("heal"):
+		return _heal(item_id)
 	var got: Dictionary = options[randi() % options.size()]
 	var got_name := String(got.get("name", ""))
 	if item_id == "scrap_random":
@@ -619,6 +639,28 @@ func _apply_random_bottom(item_id: String, options: Array) -> String:
 	_grant(got.get("id", ""))
 	_show_got(got.get("id", ""))
 	return got_name
+
+
+func _health_fraction() -> float:
+	"""Health you'll start the next level with, as a fraction of max
+	(GameProgress.run_health_fraction; -1 = nothing carried = full)."""
+	var f := GameProgress.run_health_fraction
+	return 1.0 if f < 0.0 else f
+
+
+func _heal(item_id: String) -> String:
+	"""Common / Rare Recovery: heal a fraction of max health. Health between
+	levels is kept as a % of max, so this raises that % (capped at full)."""
+	var amount := 0.0
+	for it: Dictionary in BOTTOM_ITEMS:
+		if String(it.id) == item_id:
+			amount = float(it.get("heal", 0.0))
+	var before := _health_fraction()
+	var after := minf(1.0, before + amount)
+	GameProgress.run_health_fraction = after
+	var text := "Health %d%% -> %d%%" % [roundi(before * 100.0), roundi(after * 100.0)]
+	_say(text)
+	return text
 
 
 func _give_free_item() -> void:
@@ -836,8 +878,9 @@ func _draw_card(index: int, rect: Rect2, font: Font) -> void:
 		var shown_level: int = Stats.get_run_powerup_level(pid) + (0 if bought else 1)
 		var badge := PlayerPowerUps.level_badge_text(shown_level, PlayerPowerUps.get_max_level(powerup))
 		draw_string(font, Vector2(x, rect.end.y - 18), badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, PlayerPowerUps.level_color(shown_level))
-	var status := "OWNED" if bought else "$ %d" % CARD_COST
-	draw_string(font, Vector2(x, rect.end.y - 6), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, _price_color(CARD_COST, bought))
+	var price := PlayerPowerUps.get_shop_price(pid)
+	var status := "OWNED" if bought else "$ %d" % price
+	draw_string(font, Vector2(x, rect.end.y - 6), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, _price_color(price, bought))
 
 
 func _draw_pack(index: int, rect: Rect2, font: Font) -> void:
@@ -876,7 +919,8 @@ func _draw_pack(index: int, rect: Rect2, font: Font) -> void:
 func _draw_bottom(index: int, rect: Rect2, font: Font) -> void:
 	"""A simple shape per item (description pops up when highlighted -
 	_draw_item_tip()): Random Upgrade = up arrow, Chosen Upgrade = up arrow
-	in a ring, Gray Booster = gray circle, Gray Pick = gray diamond."""
+	in a ring, Gray Booster = gray circle, Gray Pick = gray diamond,
+	Common Recovery = red plus, Rare Recovery = red plus in a ring."""
 	var entry: Dictionary = bottom[index]
 	var item: Dictionary = entry.item
 	var color := _bottom_color(String(item.id))
@@ -904,6 +948,11 @@ func _draw_bottom(index: int, rect: Rect2, font: Font) -> void:
 			_draw_coin(c, r * 0.7, color, font)
 		"recycler":
 			_draw_recycle(c, r, color)
+		"heal_common":
+			_draw_cross(c, r * 0.8, color)
+		"heal_rare":
+			draw_arc(c, r, 0.0, TAU, 32, color, 2.0)
+			_draw_cross(c, r * 0.7, color)
 	if entry.bought:
 		draw_string(font, c + Vector2(-11, 3), "SOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, SOLD)
 	var name_text := String(item.name).to_upper()
@@ -924,7 +973,16 @@ func _bottom_color(item_id: String) -> Color:
 		return Color(1.0, 0.78, 0.3)
 	if item_id == "recycler":
 		return Color(0.45, 0.9, 0.5)
+	if item_id.begins_with("heal"):
+		return Color(1.0, 0.4, 0.45)
 	return Color(0.55, 0.85, 1.0)
+
+
+func _draw_cross(c: Vector2, r: float, color: Color) -> void:
+	"""Recovery items: a plus sign (Rare Recovery adds a ring around it)."""
+	var t := r * 0.38
+	draw_rect(Rect2(c + Vector2(-t, -r), Vector2(t * 2.0, r * 2.0)), color, true)
+	draw_rect(Rect2(c + Vector2(-r, -t), Vector2(r * 2.0, t * 2.0)), color, true)
 
 
 func _draw_coin(c: Vector2, r: float, color: Color, font: Font) -> void:

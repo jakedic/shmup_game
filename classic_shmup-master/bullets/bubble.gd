@@ -29,7 +29,9 @@ const POP_EXPLOSION_RADIUS := 80.0
 # (walls, the bottom if that option is on, enemies, getting knocked by a
 # shot or shockwave). Bouncing off the player's ship doesn't use one up -
 # it ADDS BOUNCE_POP_PLAYER_REFRESH more, and every shot that hits it adds
-# BOUNCE_POP_SHOT_REFRESH - but it can never hold more than BOUNCE_POP_LIMIT.
+# BOUNCE_POP_SHOT_REFRESH - but it can never hold more than its limit
+# (_bounce_limit(): BOUNCE_POP_LIMIT + Stats "bubble"/"bounce_pop_bonus",
+# which gray Bubble Charger raises by 5).
 # With BOUNCE_POP_WARN_AT or fewer
 # left it blinks red, faster the closer it is. The pop is a much smaller
 # blast than a jump pop - the size of the jump's landing shockwave (Stats
@@ -243,6 +245,7 @@ func _ready():
 	# Connect to area entered signal
 	area_entered.connect(_on_area_entered)
 	add_to_group("bubble")
+	_bounces_left = _bounce_limit()   # 10, or 15 with Bubble Charger
 	
 func set_enemy_type(enemy_type: String):
 	absorbed_enemy_type = enemy_type
@@ -1288,6 +1291,12 @@ func _update_pollen_wake() -> void:
 
 # ===== BOUNCE POP (see the constants at the top) =====
 
+func _bounce_limit() -> int:
+	"""Most bounces this bubble can have left: BOUNCE_POP_LIMIT, plus 5 with
+	gray Bubble Charger (Stats "bubble"/"bounce_pop_bonus")."""
+	return BOUNCE_POP_LIMIT + int(Stats.get_stat("bubble", "bounce_pop_bonus"))
+
+
 func _register_bounce() -> void:
 	"""One bounce used up (walls, bottom, enemies, shots, shockwaves). Pops
 	the bubble when none are left. Does nothing unless the Test menu's
@@ -1306,16 +1315,16 @@ func _register_bounce() -> void:
 
 func _refresh_bounces_from_player() -> void:
 	"""Bouncing off the ship gives the bubble BOUNCE_POP_PLAYER_REFRESH more
-	bounces (up to BOUNCE_POP_LIMIT)."""
+	bounces (up to _bounce_limit())."""
 	_add_bounces(BOUNCE_POP_PLAYER_REFRESH)
 
 
 func _add_bounces(amount: int) -> void:
 	"""Give the bubble more bounces before it pops, never above
-	BOUNCE_POP_LIMIT. Does nothing unless "Pops after 10 bounces" is on."""
+	_bounce_limit(). Does nothing unless "Pops after 10 bounces" is on."""
 	if not TestOptions.is_on(TestOptions.BUBBLE_BOUNCE_POP):
 		return
-	_bounces_left = mini(_bounces_left + amount, BOUNCE_POP_LIMIT)
+	_bounces_left = mini(_bounces_left + amount, _bounce_limit())
 	_update_pop_warning()
 
 

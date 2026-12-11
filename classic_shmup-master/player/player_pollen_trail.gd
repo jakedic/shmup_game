@@ -6,8 +6,7 @@
 ## LAG seconds ago rather than under the ship, so it tends to sit just behind
 ## the player's path. Standing still pauses the countdown (it doesn't reset).
 ##
-## Each patch gives every enemy passing through one 50% roll to become
-## pollinated, and lasts BASE_DURATION x the power-up's level multiplier
+## Each patch pollinates every enemy passing through, and lasts BASE_DURATION x the power-up's level multiplier
 ## (Stats "pollen"/"trail_duration_mult": 0 = off, 1 / 1.25 / 1.5 at
 ## levels 1 / 2 / 3).
 ##

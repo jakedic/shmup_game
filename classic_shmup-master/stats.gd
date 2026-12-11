@@ -174,12 +174,13 @@ var default_stats: Dictionary = {
 		# Cross-Pollination power-up (see yellow_piercing_pollen in
 		# player/player_powerups.gd): once this bullet hits its first enemy
 		# this level, release a cone-shaped burst of pollen that continues on
-		# past that enemy. Each other enemy caught in the cone independently
-		# rolls pollen_cone_chance to become pollinated (see bullets/bullet.gd
-		# _release_pollen_cone()). Off by default - only pollen_cone_enabled
-		# turns this on.
+		# past that enemy. Every other enemy caught in the cone becomes
+		# pollinated and leaves pollen residue lasting its base 2.5s x
+		# pollen_cone_residue_mult (1 / 1.25 / 1.5 by level - see
+		# bullets/bullet.gd _release_pollen_cone()). Off by default - only
+		# pollen_cone_enabled turns this on.
 		"pollen_cone_enabled": false,
-		"pollen_cone_chance": 0.0,
+		"pollen_cone_residue_mult": 1.0,
 		"pollen_cone_range": 60.0,
 		"pollen_cone_angle_degrees": 70.0,
 		# Bullet Shield (orange, hive_bullet_shield): how many enemy bullets
@@ -215,6 +216,10 @@ var default_stats: Dictionary = {
 		# one - see bubble.gd on_shockwave_hit()). Raised by the gray
 		# Bubble Charger power-up. Was the constant SHOT_CHARGE_MAX.
 		"shot_charge_max": 3,
+		# Extra bounces before a bubble pops on its own (Test menu's "Pops
+		# after 10 bounces" - bubble.gd BOUNCE_POP_LIMIT + this). Bubble
+		# Charger adds 5 at every level.
+		"bounce_pop_bonus": 0,
 	},
 	# Weak, slow, wiggling secondary-fire bullets fired in pairs from the
 	# left/right of the ship while "has_pollen_shot" is active (see
@@ -227,9 +232,10 @@ var default_stats: Dictionary = {
 		"max_distance": 220.0,
 		"wiggle_amplitude": 10.0,   # how far side-to-side it drifts, in px
 		"wiggle_frequency": 6.0,    # how fast it wiggles, in radians/sec
-		# Chance (0.0-1.0) per enemy hit to inflict the "pollinated" status
-		# effect (see status_effects/pollinated_status.gd).
-		"status_effect_chance": 0.2,
+		# Every hit pollinates (no roll since 2026-12-11), for this many
+		# seconds - Secondary Shot: Pollen levels 1 / 2 / 3 = 4 / 6 / 7s
+		# (see status_effects/pollinated_status.gd).
+		"pollination_duration": 4.0,
 		# Unused since the 2026-11-11 pollination rework (pollinated
 		# enemies no longer explode on death, and the Blast Radius power-up
 		# that raised this was removed).

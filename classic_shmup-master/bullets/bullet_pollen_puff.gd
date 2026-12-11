@@ -15,8 +15,8 @@ class_name Bullet_PollenPuff
 
 ## If the yellow form's FULLY CHARGED shot flies through a puff, the puff
 ## bursts in a small pollen explosion and leaves a patch of pollen residue
-## (status_effects/pollen_residue.gd) - enemies passing through it have a
-## 50% chance to become pollinated. See _check_charged_shot_burst().
+## (status_effects/pollen_residue.gd) - enemies passing through it become
+## pollinated. See _check_charged_shot_burst().
 # (POLLEN_RESIDUE_SCRIPT is inherited from Bullet - bullets/bullet.gd.)
 # How close a charged shot has to come to the puff's center to burst it.
 const BURST_TOUCH_DISTANCE := 12.0
@@ -68,7 +68,7 @@ func _ready():
 	max_distance = 136.0
 	bullet_color = Color(1.0, 0.85, 0.2)  # pollen yellow, same family as bullet_pollen
 	# 100% chance to inflict "pollinated" (see status_effects/pollinated_status.gd) -
-	# unlike the 20% chance on the wiggling secondary-fire pollen balls, this
+	# unlike the timed pollination from the wiggling secondary-fire pollen balls, this
 	# is meant to always land as a consolation for an early release.
 	status_effect_name = StatusEffects.POLLINATED
 	status_effect_chance = 1.0
