@@ -96,14 +96,16 @@ func on_remove(enemy: BaseEnemy) -> void:
 ## PollenVisual) instead of tinting the enemy, because the enemy's own
 ## `modulate` is used for its damage flash.
 class StickyVisual extends Node2D:
-	const DROP_COLOR := Color(0.85, 0.55, 0.05, 0.95)
-	const SHINE_COLOR := Color(1.0, 0.82, 0.4, 0.9)
+	# Deep orange (was a yellow-orange 0.85/0.55/0.05) so sticky reads clearly
+	# as the orange status next to yellow pollen.
+	const DROP_COLOR := Color(1.0, 0.36, 0.0, 1.0)
+	const SHINE_COLOR := Color(1.0, 0.62, 0.3, 0.9)
 	# Where the drops hang from (enemy-local px; enemy sprites are ~16x16)
 	# and how far each one falls before starting over.
 	const DROP_X := [-5.0, 1.0, 6.0]
 	const DROP_TOP_Y := 4.0
 	const DROP_FALL := 6.0
-	const DROP_RADIUS := 1.6
+	const DROP_RADIUS := 1.9
 	const DRIP_SPEED := 0.9   # drips per second, per drop
 
 	var _phases: Array[float] = []

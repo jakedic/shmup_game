@@ -25,7 +25,7 @@ class_name PlayerPowerUps
 const YELLOW_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "yellow_pollen_shot",
-		"name": "Secondary Shot: Pollen",
+		"name": "Secondary Shot: Pollen Pellets",
 		"description": "While holding shoot, the ship also fires wiggling pollen balls from its left and right sides. They barely do damage, but every hit pollinates the enemy for a few seconds.",
 		"levels": [
 			{"summary": "Pollination lasts 4s", "stats": {"player": {"has_pollen_shot": {"op": "set", "value": true}}, "pollen": {"pollination_duration": {"op": "set", "value": 4.0}}}},
@@ -63,7 +63,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_pollen_trail",
-		"name": "Pollen Trail",
+		"name": "Pollen Path",
 		"description": "While you move, you drop a patch of pollen about once a second, just behind where you've been. Enemies passing through it become pollinated.",
 		"levels": [
 			{"summary": "Residue lasts 2.5s", "stats": {"pollen": {"trail_duration_mult": {"op": "set", "value": 1.0}}}},
@@ -73,7 +73,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_pollen_pop",
-		"name": "Spore Burst",
+		"name": "Spore Surge",
 		"description": "Jumping on a bubble leaves pollen over the whole blast area. Enemies passing through it become pollinated.",
 		"levels": [
 			{"summary": "Residue lasts 2.5s", "stats": {"pollen": {"jump_pop_residue_mult": {"op": "set", "value": 1.0}}}},
@@ -83,7 +83,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_pollen_wake",
-		"name": "Pollinated Orb",
+		"name": "Pollinated Pod",
 		"description": "A fully charged bubble leaves a trail of pollen behind it until it runs out of charges. Enemies passing through become pollinated.",
 		"levels": [
 			{"summary": "Trail lasts 2.5s", "stats": {"pollen": {"bubble_trail_duration_mult": {"op": "set", "value": 1.0}}}},
@@ -96,7 +96,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		# Only offered once the player owns a power-up that leaves pollen
 		# residue (see RESIDUE_SOURCE_POWERUP_IDS).
 		"requires_residue_source": true,
-		"name": "Pollen Haven",
+		"name": "Residue Refuge",
 		"description": "You're invulnerable while standing in pollen residue.",
 		"levels": [
 			{"summary": "Only while in pollen", "stats": {"player": {"has_pollen_haven": {"op": "set", "value": true}, "haven_linger": {"op": "set", "value": 0.0}}}},
@@ -109,7 +109,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		# Only offered once the player owns a pollen source (see
 		# POLLINATION_SOURCE_POWERUP_IDS) - it does nothing without one.
 		"requires_pollination_source": true,
-		"name": "Weakening Dust",
+		"name": "Debilitating Dust",
 		"description": "Pollinated enemies become even more susceptible to damage.",
 		"levels": [
 			{"summary": "Pollinated: +55% damage taken", "stats": {"pollen": {"pollinated_damage_bonus": {"op": "set", "value": 0.55}}}},
@@ -122,7 +122,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		# Only offered once the player owns a pollen source (see
 		# POLLINATION_SOURCE_POWERUP_IDS) - it does nothing without one.
 		"requires_pollination_source": true,
-		"name": "Widespread Powder",
+		"name": "Pervasive Powder",
 		"description": "The residue left behind by destroyed pollinated enemies covers a greater area.",
 		"levels": [
 			{"summary": "Death residue x1.25 size", "stats": {"pollen": {"death_residue_mult": {"op": "set", "value": 1.25}}}},
@@ -132,7 +132,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_safe_landing",
-		"name": "Safe Landing",
+		"name": "Secure Splashdown",
 		"description": "You stay invulnerable for a moment after landing a jump.",
 		"levels": [
 			# Values are before the default x2 invulnerability (stats.gd
@@ -144,7 +144,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_bubble_guard",
-		"name": "Bubble Guard",
+		"name": "Safety Sphere",
 		"description": "You become invulnerable for a moment every time a bubble bounces off you.",
 		"levels": [
 			# Before the default x2 (see Safe Landing): 1s / 1.5s / 2s.
@@ -169,7 +169,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		# Only offered once the player owns an invulnerability power-up (see
 		# INVULNERABILITY_SOURCE_POWERUP_IDS).
 		"requires_invulnerability_source": true,
-		"name": "Stinger",
+		"name": "Severe Stinger",
 		"description": "While invulnerable, your stings do more damage to the enemies you touch.",
 		"levels": [
 			{"summary": "Sting damage x1.5", "stats": {"player": {"stinger_damage_mult": {"op": "set", "value": 1.5}}}},
@@ -189,7 +189,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_bullseye",
-		"name": "Hawkeyed",
+		"name": "Sharp-eyed Shot",
 		"description": "An aimer marks the enemy your shot will hit, and your shots fly faster.",
 		"levels": [
 			{"summary": "Shot speed x1.25", "stats": {"player": {"has_aimer": {"op": "set", "value": true}}, "bullet": {"speed": {"op": "mult", "value": 1.25}}}},
@@ -258,7 +258,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "hive_honey_shot",
 		# player/player_honey_shot.gd. Sticky normally lasts 4s (sticky_status.gd DURATION).
-		"name": "Secondary Shot: Honey",
+		"name": "Secondary Shot: Syrupy Shot",
 		"description": "While holding shoot, the ship also fires two honey globs, 45 degrees to the left and right. They make enemies sticky.",
 		"levels": [
 			{"summary": "Sticky lasts 4s", "stats": {"honey": {"shot_sticky_mult": {"op": "set", "value": 1.0}}}},
@@ -269,7 +269,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "hive_sticky_burst",
 		# player/player_honey_powers.gd on_enemy_died().
-		"name": "Sticky Burst",
+		"name": "Sticky Surge",
 		"description": "Killing an enemy has a chance to burst it into 8 honey globs that fly outward and make enemies sticky.",
 		"levels": [
 			{"summary": "30% chance per kill", "stats": {"honey": {"burst_chance": {"op": "set", "value": 0.3}}}},
@@ -280,7 +280,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "hive_gooey_landing",
 		# PlayerMovement.on_dash_end() -> PlayerHoneyPowers.fire_jump_walls().
-		"name": "Gooey Landing",
+		"name": "Gooey Grounding",
 		"description": "Landing a jump also fires 3 honey walls forward. They damage enemies and make them sticky.",
 		"levels": [
 			{"summary": "Sticky lasts 4s", "stats": {"honey": {"landing_sticky_mult": {"op": "set", "value": 1.0}}}},
@@ -291,7 +291,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "hive_adhesive_bubble",
 		# bullets/bubble.gd _on_area_entered() (enemy contact).
-		"name": "Adhesive Bubble",
+		"name": "Gluey Glob",
 		"description": "A bubble that bounces off an enemy makes it sticky.",
 		"levels": [
 			{"summary": "Sticky lasts 4s", "stats": {"honey": {"bubble_sticky_mult": {"op": "set", "value": 1.0}}}},
@@ -302,7 +302,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "hive_gooey_liftoff",
 		# PlayerMovement.start_dash() -> PlayerHoneyPowers.fire_jump_walls().
-		"name": "Gooey Liftoff",
+		"name": "Gooey Getaway",
 		"description": "Starting a jump fires 3 honey walls forward. They damage enemies and make them sticky.",
 		"levels": [
 			{"summary": "Sticky lasts 4s", "stats": {"honey": {"liftoff_sticky_mult": {"op": "set", "value": 1.0}}}},
@@ -338,7 +338,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 		"id": "hive_stockpile",
 		# player/player_honeycombs.gd add_stockpile_kill(). The health is a flat run modifier.
 		"requires_comb_source": true,
-		"name": "Honey Stockpile",
+		"name": "Syrup Stockpile",
 		"description": "While you have a honeycomb, killing sticky enemies fills it with honey. Every 5 sticky kills permanently raises your max health.",
 		"levels": [
 			{"summary": "+1 max health per 5 kills", "stats": {"honey": {"stockpile_health": {"op": "set", "value": 1.0}}}},
@@ -349,7 +349,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "hive_structural_burst",
 		# bubble.gd create_pop_damage() (bubble_jump_pop) -> PlayerHoneyPowers.grant_comb().
-		"name": "Structural Burst",
+		"name": "Rupturous Reconstruction",
 		"description": "Jumping on a bubble to pop it gives you a honeycomb. It circles your ship and blocks the next hit you take. Hold up to 3.",
 		"levels": [
 			{"summary": "Honeycombs last 20s", "stats": {"honey": {"burst_comb_mult": {"op": "set", "value": 1.0}}}},
@@ -360,7 +360,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "hive_waxy_reconstruction",
 		# PlayerHealth.take_damage().
-		"name": "Waxy Reconstruction",
+		"name": "Comb Conversion",
 		"description": "After you take damage, you gain a honeycomb that blocks the next hit.",
 		"levels": [
 			{"summary": "Honeycombs last 20s", "stats": {"honey": {"waxy_comb_mult": {"op": "set", "value": 1.0}}}},
@@ -371,7 +371,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "hive_power_comb",
 		# player.gd apply_random_powerup().
-		"name": "Power Comb",
+		"name": "Waxy Windup",
 		"description": "Combining two bubbles into a power also gives you a honeycomb that blocks the next hit.",
 		"levels": [
 			{"summary": "Honeycombs last 20s", "stats": {"honey": {"power_comb_mult": {"op": "set", "value": 1.0}}}},
@@ -395,7 +395,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 		"id": "hive_fabrication",
 		# Power-ups are counted ONCE, when you first get it (Stats.fabrication_powerup_count); the
 		# max-health multiplier itself is added in get_level_stats().
-		"name": "Exceptional Fabrication",
+		"name": "Flawless Fabrication",
 		"description": "Raises your max health by a percentage for every power-up you have when you pick this up.",
 		"levels": [
 			{"summary": "+1% max health per power-up", "stats": {"honey": {"fabrication_pct": {"op": "set", "value": 0.01}}}},
@@ -406,7 +406,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "hive_bullet_shield",
 		# bullets/bullet.gd handle_enemy_bullet_collision(). The shot is used up after its last block.
-		"name": "Bullet Shield",
+		"name": "Bullet Barrier",
 		"description": "Your main shot cancels enemy bullets it touches.",
 		"levels": [
 			{"summary": "Cancels 1 enemy bullet per shot", "stats": {"bullet": {"enemy_bullet_blocks": {"op": "set", "value": 1}}}},
@@ -455,7 +455,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "white_flower_laser",
 		# player/player_seed_powers.gd _update_secondary_laser(). Charges 0.9s, 1 damage every 0.15s, 0.5s rest after each laser.
-		"name": "Secondary Shot: Flower Laser",
+		"name": "Secondary Shot: Blossoming Beam",
 		"description": "While holding shoot, a laser charges just left of your main shot, then fires straight up like the flower enemy's. It stops at the first enemy it hits.",
 		"levels": [
 			{"summary": "Laser lasts 0.5s", "stats": {"seed": {"secondary_laser_mult": {"op": "set", "value": 1.0}}}},
@@ -466,7 +466,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "white_spreading_roots",
 		# player/player_seed_powers.gd _update_roots(). Base radius 30px = the normal jump shockwave size, but fixed; every level is 30% bigger than 1 / 1.5 / 1.75x that.
-		"name": "Spreading Roots",
+		"name": "Rampant Roots",
 		"description": "Enemies that come close to your ship become seeded. A dim white circle shows while one is in range. Doesn't work while jumping.",
 		"levels": [
 			{"summary": "Seeds within 39px", "stats": {"seed": {"roots_radius_mult": {"op": "set", "value": 1.3}}}},
@@ -477,7 +477,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "white_seed_dispersal",
 		# player/player_seed_powers.gd _update_roots() while player.is_dashing.
-		"name": "Seed Dispersal",
+		"name": "Dispersal Dive",
 		"description": "Enemies you jump over become seeded. A dim white circle shows while one is in range.",
 		"levels": [
 			{"summary": "Seeds within 30px", "stats": {"seed": {"dispersal_radius_mult": {"op": "set", "value": 1.0}}}},
@@ -488,7 +488,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "white_germination_blast",
 		# bullets/bubble.gd create_pop_damage(). Jump pop radius is 72px (80 x 0.9).
-		"name": "Germination Blast",
+		"name": "Germination Gale",
 		"description": "Jumping on a bubble to pop it seeds every enemy around it before the blast hits, so the blast counts toward their bloom.",
 		"levels": [
 			{"summary": "Seeds within 72px", "stats": {"seed": {"germination_radius_mult": {"op": "set", "value": 1.0}}}},
@@ -499,7 +499,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "white_seed_carrier",
 		# bullets/bubble.gd _update_seed_carrier().
-		"name": "Seed Carrier",
+		"name": "Circumferential Carrier",
 		"description": "A charged bubble seeds the enemies it touches.",
 		"levels": [
 			{"summary": "Seeds enemies it touches", "stats": {"seed": {"carrier_radius_mult": {"op": "set", "value": 1.0}}}},
@@ -511,7 +511,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 		"id": "white_growing_nutrients",
 		# Multiplies the normal 50% bloom - status_effects/seeded_status.gd.
 		"requires_seed_source": true,
-		"name": "Growing Nutrients",
+		"name": "Nourishing Nutrients",
 		"description": "Blooming flowers deal more damage.",
 		"levels": [
 			{"summary": "Bloom deals 75% of stored damage", "stats": {"seed": {"bloom_damage_mult": {"op": "set", "value": 1.5}}}},
@@ -523,7 +523,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 		"id": "white_healing_petals",
 		# Normal petal heals 1. Health is whole numbers, so fractions build up to a full point.
 		"requires_seed_source": true,
-		"name": "Healing Petals",
+		"name": "Pharmacutical Petals",
 		"description": "Petals dropped by blooms heal you more.",
 		"levels": [
 			{"summary": "Petals heal 1.5", "stats": {"seed": {"petal_heal": {"op": "set", "value": 1.5}}}},
@@ -546,7 +546,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "white_rebirth_budding",
 		# BaseEnemy.die() -> PlayerSeedPowers.on_enemy_died(). Flowers: bullets/bloom_flower.gd.
-		"name": "Rebirth Budding",
+		"name": "Battle Buds",
 		"description": "Enemies you kill have a 50% chance to leave behind a small flower that charges and fires a laser straight up.",
 		"levels": [
 			{"summary": "1 flower per kill", "stats": {"seed": {"rebirth_flowers": {"op": "set", "value": 1}}}},
@@ -557,7 +557,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "white_jumping_bloom",
 		# PlayerMovement.start_dash() -> PlayerSeedPowers.on_jump_start().
-		"name": "Jumping Bloom",
+		"name": "Bouncing Bloom",
 		"description": "Jumping leaves behind a small flower that charges and fires a laser straight up.",
 		"levels": [
 			{"summary": "1 flower per jump", "stats": {"seed": {"jump_flowers": {"op": "set", "value": 1}}}},
@@ -579,6 +579,8 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "white_speedy_synthesis",
 		# Flower form laser, Secondary Shot: Flower Laser and bloom flowers.
+		# Only offered once the player owns a laser power-up (LASER_SOURCE_POWERUP_IDS).
+		"requires_laser_source": true,
 		"name": "Speedy Synthesis",
 		"description": "Every laser you fire charges faster.",
 		"levels": [
@@ -630,6 +632,16 @@ const SEED_SOURCE_POWERUP_IDS: Array[String] = [
 	"white_seed_dispersal",
 	"white_germination_blast",
 	"white_seed_carrier",
+]
+
+# Power-ups that fire lasers. Owning any of these unlocks power-ups flagged
+# "requires_laser_source" (Speedy Synthesis). (The flower FORM's laser
+# doesn't count - a form isn't owned.)
+const LASER_SOURCE_POWERUP_IDS: Array[String] = [
+	"white_flower_laser",
+	"white_rebirth_budding",
+	"white_jumping_bloom",
+	"white_bubble_bloom",
 ]
 
 ## ===== MIXED (cross-status) POWER-UPS =====
@@ -753,7 +765,7 @@ const HOMING_BASE_STRENGTH := 1.2
 const GRAY_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "gray_speed_up",
-		"name": "Thruster Boost",
+		"name": "Better Boosters",
 		"description": "Increases the ship's movement speed.",
 		"levels": [
 			{"summary": "Speed x1.5", "stats": {"player": {"speed": {"op": "mult", "value": 1.5}}}},
@@ -763,7 +775,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_damage_up",
-		"name": "High-Powered Rounds",
+		"name": "Striking Shot",
 		"description": "Increases the damage of the ship's main shot.",
 		# Enemy health is whole numbers, so fractional damage is averaged out
 		# over a run of shots (x1.5 = shots alternate 1 and 2 damage) - see
@@ -776,7 +788,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_health_up",
-		"name": "Reinforced Hull",
+		"name": "Healthy Hull",
 		"description": "Increases the ship's maximum health. The extra health is added right away.",
 		"levels": [
 			{"summary": "Health x1.5", "stats": {"player": {"max_shield": {"op": "mult", "value": 1.5}}}},
@@ -786,7 +798,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_penetration",
-		"name": "Penetrator Rounds",
+		"name": "Relentless Rounds",
 		"description": "The main shot passes through enemies it hits, even ones that survive, and keeps going.",
 		# Penetration count is how many enemies a shot passes THROUGH (see
 		# bullets/bullet.gd) - level 1 hits 2 enemies total, level 3 hits 4.
@@ -798,7 +810,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_shot_speed",
-		"name": "Shot Speed",
+		"name": "Speedy Shot",
 		"description": "Increases how fast the ship's main shot travels.",
 		"levels": [
 			{"summary": "Shot speed x1.5", "stats": {"bullet": {"speed": {"op": "mult", "value": 1.5}}}},
@@ -808,7 +820,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_shot_range",
-		"name": "Range Finder",
+		"name": "Ranged Rounds",
 		"description": "Increases how far the ship's main shot travels before fading.",
 		"levels": [
 			{"summary": "Shot distance x1.5", "stats": {"bullet": {"max_distance": {"op": "mult", "value": 1.5}}}},
@@ -818,7 +830,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_fire_rate",
-		"name": "Rapid Fire",
+		"name": "Furious Fire",
 		"description": "Increases how often the ship fires its main shot.",
 		# Fire rate x1.5 = the time between shots divided by 1.5.
 		"levels": [
@@ -829,7 +841,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_jump_damage",
-		"name": "Power Landing",
+		"name": "Forceful Falling",
 		"description": "Increases the damage of the shockwave when you land a jump.",
 		"levels": [
 			{"summary": "Jump damage x1.5", "stats": {"player": {"jump_damage": {"op": "mult", "value": 1.5}}}},
@@ -839,7 +851,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_jump_radius",
-		"name": "Wide Impact",
+		"name": "Immense Impact",
 		"description": "Increases how far the shockwave reaches when you land a jump.",
 		"levels": [
 			{"summary": "Shockwave size x1.5", "stats": {"player": {"jump_shockwave_radius": {"op": "mult", "value": 1.5}}}},
@@ -849,7 +861,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_bubble_charge_damage",
-		"name": "Energized Bubble",
+		"name": "Bombastic Bubble",
 		"description": "Increases the damage a charged (blue) bubble deals to enemies it bounces off of.",
 		"levels": [
 			{"summary": "Charged bubble damage x1.5", "stats": {"bubble": {"charged_damage": {"op": "mult", "value": 1.5}}}},
@@ -869,7 +881,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_jump_cooldown",
-		"name": "Hop Recovery",
+		"name": "Hasty Hop",
 		"description": "Shortens the wait before you can jump again.",
 		"levels": [
 			{"summary": "Jump cooldown 90%", "stats": {"player": {"dash_cooldown": {"op": "mult", "value": 0.9}}}},
@@ -879,7 +891,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_armor",
-		"name": "Plating",
+		"name": "Impenetrable Plating",
 		"description": "Every hit you take does less damage (but always at least 1).",
 		# Flat damage reduction - see PlayerHealth.take_damage() / ARMOR_MIN_DAMAGE.
 		"levels": [
@@ -890,7 +902,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_homing",
-		"name": "Homing Rounds",
+		"name": "Self-Guiding Shot",
 		"description": "The main shot curves toward the nearest enemy ahead of it.",
 		# Level 2 / 3 turn 30% / 60% harder than level 1 (HOMING_BASE_STRENGTH).
 		"levels": [
@@ -911,7 +923,7 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "gray_bubble_charges",
-		"name": "Bubble Charger",
+		"name": "Bumping Bubble",
 		"description": "Bubbles can hold more charges when you shoot them (normally 3). Also increases the number of bounces it takes for the bubble to pop on its own.",
 		"levels": [
 			{"summary": "Bubble charges +1 (4), +5 bounces", "stats": {"bubble": {"shot_charge_max": {"op": "add", "value": 1}, "bounce_pop_bonus": {"op": "add", "value": 5}}}},
@@ -1124,6 +1136,8 @@ static func get_available_powerups_for_enemy_type(enemy_type: String) -> Array:
 		if powerup.get("requires_comb_source", false) and not _player_owns_any(COMB_SOURCE_POWERUP_IDS):
 			continue
 		if powerup.get("requires_seed_source", false) and not _player_owns_any(SEED_SOURCE_POWERUP_IDS):
+			continue
+		if powerup.get("requires_laser_source", false) and not _player_owns_any(LASER_SOURCE_POWERUP_IDS):
 			continue
 		# A leveled power-up already at its top level has nothing left to give.
 		if is_maxed(powerup.get("id", "")):

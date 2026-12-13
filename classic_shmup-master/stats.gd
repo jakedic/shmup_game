@@ -826,14 +826,43 @@ func remove_modifier(mod_name: String):
 func has_modifier(mod_name: String) -> bool:
 	return active_modifiers.has(mod_name)
 
+# ---------- Form (transformation) modifiers ----------
+# The ship's stats are always rebuilt from scratch (default_stats ->
+# upgrades -> run power-ups -> this level's power-ups -> form), so the only
+# way a form's boost can outlive the form is if its modifier is left in
+# active_modifiers. Every form modifier is named "transform_<form>", the ship
+# can only be in ONE form, and these helpers make sure of both.
+const FORM_MODIFIER_PREFIX := "transform_"
+
+func set_form_modifier(mod_name: String, modifiers: Dictionary) -> void:
+	"""Use instead of add_modifier() for a transformation: drops any other
+	form's modifier first (absorbing a new enemy while already transformed
+	used to leave the old form's boost on for good), then adds this one."""
+	for existing in active_modifiers.keys():
+		if String(existing).begins_with(FORM_MODIFIER_PREFIX) and existing != mod_name:
+			active_modifiers.erase(existing)
+	add_modifier(mod_name, modifiers)
+	recompute_all()
+
+func clear_form_modifiers() -> void:
+	"""Remove every form's modifier - back to the ship's normal stats plus
+	the power-ups it actually has. Called whenever the ship goes back to its
+	default form, spawns, or leaves the scene (level won/lost/quit)."""
+	var any := false
+	for existing in active_modifiers.keys():
+		if String(existing).begins_with(FORM_MODIFIER_PREFIX):
+			active_modifiers.erase(existing)
+			any = true
+	if any:
+		recompute_all()
+
 func clear_all_modifiers():
 	var all_categories = {}
 	for mod_name in active_modifiers:
 		for category in active_modifiers[mod_name]:
 			all_categories[category] = true
 	active_modifiers.clear()
-	for category in all_categories:
-		recompute(category)
+	recompute_all()
 
 
 # ---------- Save / load progression between sessions (optional) ----------

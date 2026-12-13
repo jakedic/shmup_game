@@ -106,7 +106,9 @@ static func reset_to_default_form(player: Player) -> void:
 	# restores exactly whatever the player's stats were before transforming
 	# (including any permanent progression upgrades) - no hand-written
 	# "reset to hardcoded defaults" needed, and nothing gets lost.
-	Stats.remove_modifier("transform_" + player.current_form)
+	# Every form modifier, not just the current form's name - so nothing can
+	# be left behind even if current_form got out of step.
+	Stats.clear_form_modifiers()
 	player.bullet_scene = load("res://bullets/bullet.tscn")
 
 	# Reset visual appearance

@@ -725,6 +725,8 @@ func _do_change_scene(path: String) -> void:
 	clear_dialogue()
 	clear_tutorial_panel()
 	clear_missions()
+	# No temporary (form) stat changes ever survive a scene change.
+	Stats.clear_all_modifiers()
 	if _wide_mode:
 		set_wide_mode(false)
 	for child in _viewport.get_children():

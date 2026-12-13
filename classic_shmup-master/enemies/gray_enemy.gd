@@ -36,6 +36,7 @@ func custom_ready():
 	split_scene = null
 	_apply_greyscale()
 	_strip_original_attacks()
+	_freeze_hive_sprite()
 
 
 func _apply_greyscale() -> void:
@@ -54,6 +55,22 @@ func _strip_original_attacks() -> void:
 		var node := get_node_or_null(n)
 		if node:
 			node.queue_free()
+
+
+func _freeze_hive_sprite() -> void:
+	# Gray hive: just the still hive body - no body animation and none of the
+	# three propulsion rings out the back (enemies/anim/hive_sprite.gd).
+	var spr := get_node_or_null("Sprite2D") as HiveSprite
+	if spr == null:
+		return
+	spr.set_process(false)   # its ring on/off sequencing would touch the freed rings
+	spr.stop()
+	spr.animation = &"body"
+	spr.frame = 0
+	for ring_name in ["Ring1", "Ring2", "Ring3"]:
+		var ring := spr.get_node_or_null(ring_name)
+		if ring:
+			ring.queue_free()
 
 
 func get_enemy_type():

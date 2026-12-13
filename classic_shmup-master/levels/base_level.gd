@@ -1200,6 +1200,12 @@ func new_game():
 	# stats.gd's level_modifiers tier) - clear them out here so a fresh
 	# level/run always starts with none carried over from before.
 	Stats.clear_level_modifiers()
+	# A form the player was in when the last level ended (yellow's 500px
+	# range, gray's 1.5x speed...) is a TEMPORARY modifier that only gets
+	# removed when the form reverts - which never happens if the level ends
+	# first, so it used to stick around until Godot restarted. The new
+	# level's ship always starts in its default form, so drop them all.
+	Stats.clear_all_modifiers()
 	_start_missions()
 
 	if player and player.has_method("start"):

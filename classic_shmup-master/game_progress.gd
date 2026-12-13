@@ -403,6 +403,7 @@ func start_new_run() -> void:
 	# A fresh run always starts with no carried-forward power-ups or shop
 	# currency, even if the player quit out mid-run last time without losing.
 	Stats.clear_run_modifiers()
+	Stats.clear_all_modifiers()   # no form left over from a level quit mid-transformation
 	Stats.clear_currency()
 
 
@@ -418,6 +419,7 @@ func reset_run() -> void:
 	# any unspent shop currency - only a completed level's choice/currency
 	# survives, and only until the run itself ends.
 	Stats.clear_run_modifiers()
+	Stats.clear_all_modifiers()
 	Stats.clear_currency()
 
 

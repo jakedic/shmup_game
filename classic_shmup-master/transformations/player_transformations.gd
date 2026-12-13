@@ -40,7 +40,7 @@ static func transform_yellow(player: Player) -> void:
 		player.transformation_timer.stop()
 		player.transformation_timer.start(player.transformation_duration)
 
-	Stats.add_modifier("transform_yellow", {
+	Stats.set_form_modifier("transform_yellow", {
 		"player": {
 			# (2026-12-08: the yellow form no longer doubles movement speed.)
 			#"circle_radius": {"op": "set", "value": 600.0},
@@ -82,7 +82,7 @@ static func transform_red(player: Player) -> void:
 		player.transformation_timer.stop()
 		player.transformation_timer.start(player.transformation_duration)
 
-	Stats.add_modifier("transform_red", {
+	Stats.set_form_modifier("transform_red", {
 		"player": {
 			"shoot_cooldown": {"op": "mult", "value": 0.75},
 			# Fixed values (rather than multipliers on the base dash) so red's
@@ -120,7 +120,7 @@ static func transform_hive(player: Player) -> void:
 		player.transformation_timer.stop()
 		player.transformation_timer.start(player.transformation_duration)
 
-	Stats.add_modifier("transform_hive", {
+	Stats.set_form_modifier("transform_hive", {
 		"player": {
 			"max_shield": {"op": "mult", "value": HIVE_HEALTH_MULT},
 		},
@@ -148,7 +148,7 @@ static func transform_flower(player: Player) -> void:
 	# No stat changes for now - add them here (same format as
 	# transform_yellow / transform_hive). Still registered so reverting
 	# (which removes "transform_flower") stays symmetrical.
-	Stats.add_modifier("transform_flower", {})
+	Stats.set_form_modifier("transform_flower", {})
 
 	player.modulate = Color(1.6, 1.6, 1.6)   # brief bright-white flash
 	var timer = player.get_tree().create_timer(0.5)
@@ -184,7 +184,7 @@ static func transform_gray(player: Player) -> void:
 		bullet_mods["homing_enabled"] = {"op": "set", "value": true}
 		bullet_mods["homing_strength"] = {"op": "set", "value": GRAY_HOMING_STRENGTH}
 
-	Stats.add_modifier("transform_gray", {
+	Stats.set_form_modifier("transform_gray", {
 		"player": {
 			"speed": {"op": "mult", "value": 1.5},
 		},
@@ -204,7 +204,7 @@ static func _start_placeholder_form(player: Player, form: String, flash_color: C
 	# {"player": {"speed": {"op": "mult", "value": 1.5}}}. It's still
 	# registered so reverting (which removes "transform_<form>") stays
 	# symmetrical with the other forms.
-	Stats.add_modifier("transform_" + form, {})
+	Stats.set_form_modifier("transform_" + form, {})
 
 	# Brief color flash so it's clear the absorb worked.
 	player.modulate = flash_color

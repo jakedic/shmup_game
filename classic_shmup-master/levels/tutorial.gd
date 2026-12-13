@@ -1157,7 +1157,7 @@ func _wave_5c() -> void:
 	begin_challenge({
 		"title": "Using Bubbles: Combine",
 		"text": "Combine two bubbles to get a permanent buff.",
-		"challenge": "Destroy both bombs with Penetrator Rounds without taking damage from a bomb",
+		"challenge": "Destroy both bombs with Relentless Rounds without taking damage from a bomb",
 		"kind": CHALLENGE_BOMBS,
 		"target": WAVE_5C_BOMB_RINGS.size(),
 		"method": BOMB_METHOD_COMBINE,

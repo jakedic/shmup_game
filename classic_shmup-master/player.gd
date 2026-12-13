@@ -270,6 +270,15 @@ const PLAYER_Z_INDEX: int = 10
 
 func _ready():
 	z_index = PLAYER_Z_INDEX
+	# A new ship always starts in its default form.
+	Stats.clear_form_modifiers()
+
+
+func _exit_tree() -> void:
+	# Level won, lost, quit to the menu, restarted... the ship is leaving
+	# while possibly still transformed. Its form's boost (yellow's range,
+	# gray's speed...) must not carry over to anything that comes next.
+	Stats.clear_form_modifiers()
 
 # ===== INITIALIZATION =====
 func start():
@@ -289,6 +298,11 @@ func initialize_player():
 	is_landing_grace = false
 	is_landing_paused = false
 	PlayerHealth.end_hit_invincibility(self)
+	# (Re)starting always means the default form, with its normal stats.
+	if current_form != 'default':
+		PlayerAbsorption.reset_to_default_form(self)
+		current_form = 'default'
+	Stats.clear_form_modifiers()
 
 	# Pull current stats from the central Stats system and stay subscribed
 	# so transformations (add_modifier/remove_modifier) update us live.

@@ -91,7 +91,7 @@ const COLOR_MOVE_COUNT := 4   # how many of the moves above are color moves (eve
 @export var respawn_time: float = 0.5         # seconds for a refilled ring astroid to grow in
 
 # ===== TIMING =====
-@export var idle_time: float = 4.5            # seconds between moves before it starts charging (was 3)
+@export var idle_time: float = 2.5            # seconds between moves before it starts charging (was 4.5)
 @export var flash_moves_before_storm: int = 2 # color moves in a row, then a storm
 
 # ===== CHARGE (color-flicking border) =====
