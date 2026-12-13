@@ -78,9 +78,9 @@ const RARITY_WEIGHTS := {"common": 70, "rare": 25, "very rare": 5}
 # Pack tiers by rarity: price, the level of power-up it gives, the label
 # under the pack and the border color.
 const PACK_TIERS := {
-	"common": {"cost": 1500, "level": 1, "label": "", "border": Color(1, 1, 1, 0.5)},
-	"rare": {"cost": 2000, "level": 2, "label": "RARE", "border": Color(0.95, 0.25, 0.25)},
-	"very rare": {"cost": 2500, "level": 3, "label": "LIMITED", "border": Color(1.0, 0.85, 0.35)},
+	"common": {"cost": 1500, "level": 1, "prefix": "", "label": "", "border": Color(1, 1, 1, 0.5)},
+	"rare": {"cost": 2000, "level": 2, "prefix": "PRECIOUS ", "label": "RARE", "border": Color(0.95, 0.25, 0.25)},
+	"very rare": {"cost": 2500, "level": 3, "prefix": "PRIZED ", "label": "LIMITED", "border": Color(1.0, 0.85, 0.35)},
 }
 
 # What a power-up you own is worth when scrapped: its shop price
@@ -91,21 +91,21 @@ const SCRAP_LEVEL_MULT := [0.0, 1.0, 1.5, 2.0]
 
 # Bottom-row items (BOTTOM_COUNT of these, different, drawn by rarity).
 const BOTTOM_ITEMS := [
-	{"id": "upgrade_random", "name": "Random Upgrade", "cost": 1000, "rarity": "common",
+	{"id": "upgrade_random", "name": "Unknown Upgrade", "cost": 1000, "rarity": "common",
 		"description": "Raises a random power-up you have by 1 level."},
-	{"id": "upgrade_choice", "name": "Chosen Upgrade", "cost": 3000, "rarity": "common",
+	{"id": "upgrade_choice", "name": "Useful Upgrade", "cost": 3000, "rarity": "common",
 		"description": "Raise a power-up of your choice by 1 level."},
-	{"id": "gray_random", "name": "Gray Booster", "cost": 1000, "rarity": "common",
+	{"id": "gray_random", "name": "Erratic Enhancement", "cost": 1000, "rarity": "common",
 		"description": "A random gray stat power-up (or +1 level if you have it)."},
-	{"id": "gray_choice", "name": "Gray Pick", "cost": 3000, "rarity": "common",
+	{"id": "gray_choice", "name": "Elective Enhancement", "cost": 3000, "rarity": "common",
 		"description": "A gray stat power-up of your choice (or +1 level if you have it)."},
-	{"id": "scrap_random", "name": "Scrapper's Choice", "cost": 500, "rarity": "common",
+	{"id": "scrap_random", "name": "Scrapper's Selection", "cost": 500, "rarity": "common",
 		"description": "Scraps a random power-up you own for its full worth (its shop price; x1.5 at Lv2, x2 at Lv3)."},
-	{"id": "scrap_choice", "name": "Targeted Scrapper", "cost": 500, "rarity": "common",
+	{"id": "scrap_choice", "name": "Selected Scrap", "cost": 500, "rarity": "common",
 		"description": "Scrap a power-up of your choice for half its worth (half its shop price; x1.5 at Lv2, x2 at Lv3)."},
 	{"id": "recycler", "name": "Recycler", "cost": 1500, "rarity": "common",
 		"description": "Lower one power-up by 1 level (lost if it's Lv1) to raise another you own by 2 levels."},
-	{"id": "heal_common", "name": "Common Recovery", "cost": 1000, "rarity": "common", "heal": 0.2,
+	{"id": "heal_common", "name": "Regular Recovery", "cost": 1000, "rarity": "common", "heal": 0.2,
 		"description": "Heal 20% of your max health."},
 	{"id": "heal_rare", "name": "Rare Recovery", "cost": 2000, "rarity": "common", "heal": 0.4,
 		"description": "Heal 40% of your max health."},
@@ -672,12 +672,12 @@ func _give_free_item() -> void:
 		if not _bottom_options(String(it.id)).is_empty():
 			items.append(it)
 	if items.is_empty():
-		_say("Bogo Pogo: nothing to give you right now")
+		_say("Bogo Buyer: nothing to give you right now")
 		return
 	var item: Dictionary = items[_weighted_index(items)]
 	var item_id := String(item.id)
 	var options := _bottom_options(item_id)
-	_say("BOGO POGO! Free %s" % String(item.name))
+	_say("BOGO BUYER! Free %s" % String(item.name))
 	if item_id.ends_with("_choice") or item_id == "recycler":
 		_open_picker(-1, item, options, true)
 		return
@@ -769,6 +769,12 @@ func _pack_color(pack_type: String) -> Color:
 	if pack_type == "gray":
 		return PlayerPowerUps.GRAY_ACCENT_COLOR
 	return PlayerPowerUps.ENEMY_TYPE_ACCENT_COLORS.get(pack_type, PlayerPowerUps.DEFAULT_ACCENT_COLOR)
+
+
+func _pack_name(pack: Dictionary) -> String:
+	"""Shown name of a pack (the sheet calls them Parts): "YELLOW PART",
+	"PRECIOUS YELLOW PART" (rare), "PRIZED YELLOW PART" (limited)."""
+	return String(_pack_tier(pack).get("prefix", "")) + _pack_title(String(pack.type)) + " PART"
 
 
 func _pack_title(pack_type: String) -> String:
@@ -902,7 +908,7 @@ func _draw_pack(index: int, rect: Rect2, font: Font) -> void:
 		draw_string(font, Vector2(sq.position.x + 4, sq.get_center().y + 3), "SOLD", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, SOLD)
 	var tx := sq.end.x + 5
 	var tw := rect.end.x - tx
-	var ptext := _pack_title(String(pack.type)) + " PACK"
+	var ptext := _pack_name(pack)
 	draw_string(font, Vector2(tx, rect.position.y + 10), ptext, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		PlayerPowerUps.fit_font_size(ptext.replace(" ", "_"), tw, 8, 5), color)
 	if is_special:
@@ -1023,13 +1029,13 @@ func _draw_item_tip(slot: Dictionary, font: Font) -> void:
 		var tname := _pack_title(String(pack.type))
 		match String(pack.get("rarity", "common")):
 			"rare":
-				title = tname + " PACK RARE - $ %d" % int(tier.cost)
+				title = _pack_name(pack) + " - $ %d" % int(tier.cost)
 				body = "Gives a random %s power-up at level 2 (raised to Lv2 if you have it lower)." % tname.to_lower()
 			"very rare":
-				title = tname + " PACK LIMITED - $ %d" % int(tier.cost)
+				title = _pack_name(pack) + " - $ %d" % int(tier.cost)
 				body = "Limited edition! Gives a random %s power-up at level 3 (its max if lower)." % tname.to_lower()
 			_:
-				title = tname + " PACK - $ %d" % int(tier.cost)
+				title = _pack_name(pack) + " - $ %d" % int(tier.cost)
 				body = "Gives a random %s power-up you can get right now (new, or +1 level if you already have it)." % tname.to_lower()
 		if pack.bought:
 			body = "Got: " + String(pack.result)
@@ -1157,7 +1163,7 @@ func _draw_picker(font: Font) -> void:
 	elif mode == "recycle_raise":
 		ptitle = "RECYCLER: RAISE BY 2 ($ %d)" % int(item.cost)
 	if free:
-		ptitle = "BOGO POGO: FREE " + String(item.name).to_upper()
+		ptitle = "BOGO BUYER: FREE " + String(item.name).to_upper()
 	var ptitle_size := 9
 	while ptitle_size > 6 and font.get_string_size(ptitle, HORIZONTAL_ALIGNMENT_LEFT, -1, ptitle_size).x > w - 16:
 		ptitle_size -= 1

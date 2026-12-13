@@ -81,7 +81,7 @@ const ALL := [
 	# ----- Page 1: Onsite Repairs -----
 	{
 		"id": LEVEL_HEAL, "page": 1, "step": 1,
-		"name": "Onsite Repairs",
+		"name": "Onsite Overhaul",
 		"description": "Heal part of your max health every time you clear a level. Adds to Meticulous Mending.",
 		"max_level": 10, "cost": 1,
 		"value_base": 0, "per_level": 1, "value_text": "%s%% of max health after each level",
@@ -89,7 +89,7 @@ const ALL := [
 	},
 	{
 		"id": LEVEL_HEAL_2, "page": 1, "step": 2,
-		"name": "Upgraded Onsite Repairs",
+		"name": "Optimized Onsite Overhaul",
 		"description": "Heal even more of your max health every time you clear a level.",
 		"max_level": 10, "cost": 2,
 		"value_base": 10, "per_level": 1, "value_text": "%s%% of max health after each level",
@@ -106,7 +106,7 @@ const ALL := [
 	},
 	{
 		"id": FUSION_DOUBLE_2, "page": 2, "step": 2,
-		"name": "Upgraded Rare Resources",
+		"name": "Refined Rare Resources",
 		"description": "A bigger chance that a combined bubble's power-up comes in at level 2.",
 		"max_level": 10, "cost": 2,
 		"value_base": 10, "per_level": 1, "value_text": "%s%% chance of a level 2 power-up",
@@ -123,7 +123,7 @@ const ALL := [
 	# ----- Page 3: Bee Powerup Expansion -----
 	{
 		"id": BEE_EXPANSION_1, "page": 3, "step": 1,
-		"name": "Bee Powerup Expansion 1",
+		"name": "Bee Enhancement Expansion 1",
 		"description": "Unlock more yellow power-ups: Residue Refuge, Secure Splashdown, Safety Sphere, Second Wind and Severe Stinger.",
 		"max_level": 1, "cost": 5,
 		"requirements": [
@@ -133,7 +133,7 @@ const ALL := [
 	},
 	{
 		"id": BEE_EXPANSION_2, "page": 3, "step": 2,
-		"name": "Bee Powerup Expansion 2",
+		"name": "Bee Enhancement Expansion 2",
 		"description": "Unlock more yellow power-ups: Long Shot, Sharp-eyed Shot and Focused Fire.",
 		"max_level": 1, "cost": 10,
 		"requirements": [
@@ -144,7 +144,7 @@ const ALL := [
 	# ----- Page 4: Hive Powerup Expansion -----
 	{
 		"id": HIVE_EXPANSION_1, "page": 4, "step": 1,
-		"name": "Hive Powerup Expansion 1",
+		"name": "Hive Enhancement Expansion 1",
 		"description": "Unlock more orange power-ups: Attracting Flys, Syrup Stockpile, Rupturous Reconstruction, Comb Conversion and Waxy Windup.",
 		"max_level": 1, "cost": 5,
 		"requirements": [
@@ -154,7 +154,7 @@ const ALL := [
 	},
 	{
 		"id": HIVE_EXPANSION_2, "page": 4, "step": 2,
-		"name": "Hive Powerup Expansion 2",
+		"name": "Hive Enhancement Expansion 2",
 		"description": "Unlock more orange power-ups: Architectural Integrity, Flawless Fabrication and Bullet Barrier.",
 		"max_level": 1, "cost": 10,
 		"requirements": [
@@ -165,7 +165,7 @@ const ALL := [
 	# ----- Page 5: Flower Powerup Expansion -----
 	{
 		"id": FLOWER_EXPANSION_1, "page": 5, "step": 1,
-		"name": "Flower Powerup Expansion 1",
+		"name": "Flower Enhancement Expansion 1",
 		"description": "Unlock more white power-ups: Photosynthesis, Battle Buds, Bouncing Bloom, Bubble Bloom and Speedy Synthesis.",
 		"max_level": 1, "cost": 5,
 		"requirements": [
@@ -175,7 +175,7 @@ const ALL := [
 	},
 	{
 		"id": FLOWER_EXPANSION_2, "page": 5, "step": 2,
-		"name": "Flower Powerup Expansion 2",
+		"name": "Flower Enhancement Expansion 2",
 		"description": "Unlock more white power-ups: Bombastic Burst, Meticulous Mending and Sequential Shot.",
 		"max_level": 1, "cost": 10,
 		"requirements": [
@@ -186,14 +186,14 @@ const ALL := [
 	# ----- Page 6: Mechanical Rebirth -----
 	{
 		"id": EXTRA_LIFE_1, "page": 6, "step": 1,
-		"name": "Mechanical Rebirth",
+		"name": "Remarkable Revival",
 		"description": "Get an extra life: the first time you die in a run, you come back at full health instead.",
 		"max_level": 1, "cost": 10,
 		"requirements": [{"stat": "runs_started", "goal": 5, "text": "Play 5 runs"}],
 	},
 	{
 		"id": EXTRA_LIFE_2, "page": 6, "step": 2,
-		"name": "Mechanical Rebirth 2",
+		"name": "Remarkable Revival 2",
 		"description": "Get one more extra life (2 per run).",
 		"max_level": 1, "cost": 30,
 		"requirements": [{"stat": "runs_won", "goal": 3, "text": "Beat the solar system 3 times"}],
@@ -201,7 +201,7 @@ const ALL := [
 	# ----- Page 7: Auto-Enhancements -----
 	{
 		"id": AUTO_ENHANCE, "page": 7, "step": 1,
-		"name": "Auto-Enhancements",
+		"name": "Auto-Advancements",
 		"description": "If you haven't earned 3 power-ups in a level, a random gray power-up is added to your end-of-level choice.",
 		"max_level": 1, "cost": 5,
 		"requirements": [{"stat": "powerups_gray", "goal": 5, "text": "Get 5 gray power-ups"}],
@@ -209,21 +209,21 @@ const ALL := [
 	# ----- Page 8: Extra Inventory -----
 	{
 		"id": EXTRA_PACKS, "page": 8, "step": 1,
-		"name": "Extra Inventory",
+		"name": "Increased Inventory",
 		"description": "The shop has three packs on the right side.",
 		"max_level": 1, "cost": 10,
 		"requirements": [{"stat": "shop_spent", "goal": 100000, "text": "Spend $100,000 at the shop", "money": true}],
 	},
 	{
 		"id": EXTRA_BOTTOM, "page": 8, "step": 2,
-		"name": "Extra Inventory II",
+		"name": "Increased Inventory II",
 		"description": "The shop has three items along the bottom.",
 		"max_level": 1, "cost": 10,
 		"requirements": [{"stat": "shop_spent", "goal": 1000000, "text": "Spend $1,000,000 at the shop", "money": true}],
 	},
 	{
 		"id": BOGO_POGO, "page": 8, "step": 3,
-		"name": "Bogo Pogo",
+		"name": "Bogo Buyer",
 		"description": "Every $30,000 you spend in the shop in a run earns you a free random item from the bottom of the shop.",
 		"max_level": 1, "cost": 30,
 		"requirements": [{"stat": "shop_spent", "goal": 5000000, "text": "Spend $5,000,000 at the shop", "money": true}],
@@ -231,7 +231,7 @@ const ALL := [
 	# ----- Page 9: Fusion Powers (bought separately, all on one page) -----
 	{
 		"id": FUSION_HONEYED_POLLEN, "page": 9, "step": 1,
-		"name": "Fusion: Honeyed Pollen",
+		"name": "Amalgamation Augmentations: Honeyed Pollen",
 		"description": "Yellow + orange bubbles can give the Honeyed Pollen mixed power-up.",
 		"max_level": 1, "cost": 20,
 		"after": [BEE_EXPANSION_2, HIVE_EXPANSION_2, FLOWER_EXPANSION_2],
@@ -239,7 +239,7 @@ const ALL := [
 	},
 	{
 		"id": FUSION_SEEDED_POLLEN, "page": 9, "step": 1,
-		"name": "Fusion: Seeded Pollen",
+		"name": "Amalgamation Augmentations: Seeded Pollen",
 		"description": "Yellow + white bubbles can give the Seeded Pollen mixed power-up.",
 		"max_level": 1, "cost": 20,
 		"after": [BEE_EXPANSION_2, HIVE_EXPANSION_2, FLOWER_EXPANSION_2],
@@ -247,7 +247,7 @@ const ALL := [
 	},
 	{
 		"id": FUSION_STICKY_ROOTS, "page": 9, "step": 1,
-		"name": "Fusion: Sticky Roots",
+		"name": "Amalgamation Augmentations: Sticky Roots",
 		"description": "Orange + white bubbles can give the Sticky Roots mixed power-up.",
 		"max_level": 1, "cost": 20,
 		"after": [BEE_EXPANSION_2, HIVE_EXPANSION_2, FLOWER_EXPANSION_2],

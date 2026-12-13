@@ -702,7 +702,7 @@ func _on_extra_life_used() -> void:
 	var level = GameShell.current_scene()
 	if level and level.has_method("say"):
 		var left: int = GameProgress.extra_lives_left()
-		level.say("Mechanical Rebirth! Back to full health.%s" % ("" if left <= 0 else " (%d extra life left)" % left))
+		level.say("Remarkable Revival! Back to full health.%s" % ("" if left <= 0 else " (%d extra life left)" % left))
 
 func take_damage(damage_amount: int = 1):
 	"""Take damage from enemies or hazards"""
