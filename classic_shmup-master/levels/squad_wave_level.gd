@@ -228,6 +228,9 @@ const LANE_RIGHT := 0.75
 
 # Enemy scenes (pass as "enemy" in a spawn_*_wave() config).
 const ENEMY_BEE := preload("res://enemies/enemy_yellow.tscn")
+# Bee enemy number 2 - recolored bee (yellow eyes, brown body, red antennae),
+# its own script for future behavior (enemies/enemy_bee_2.gd).
+const ENEMY_BEE_2 := preload("res://enemies/enemy_bee_2.tscn")
 const BEE_MINIBOSS := preload("res://enemies/yellow_miniboss.tscn")
 # The badger boss brings its own arena/adds - spawn it with
 # BOSS_BADGER.instantiate(), add_child(boss), boss.start() (see dylan_level.gd).
@@ -235,7 +238,13 @@ const BOSS_BADGER := preload("res://enemies/boss_badger.tscn")
 const ASTROID_MEDIUM := preload("res://enemies/astroid_medium.tscn")
 const ASTROID_SMALL := preload("res://enemies/astroid_small.tscn")
 const ENEMY_HIVE := preload("res://enemies/enemy_hive.tscn")
+# Hive enemy number 2 - the original hive tinted orange, its
+# own script for future behavior (enemies/enemy_hive_2.gd).
+const ENEMY_HIVE_2 := preload("res://enemies/enemy_hive_2.tscn")
 const FLOWER := preload("res://enemies/flower_enemy.tscn")
+# Flower enemy number 2 - the original flower tinted lilac, its own script
+# for future behavior (enemies/enemy_flower_2.gd).
+const FLOWER_2 := preload("res://enemies/enemy_flower_2.tscn")
 # Golden astroid: destroying it puts the multiplier at 4x.
 const ASTROID_GOLDEN := preload("res://enemies/astroid_golden.tscn")
 # Greyscale enemies that just drift slowly down; absorbing one gives the gray
@@ -418,6 +427,25 @@ func spawn_drift_wave(config: Dictionary) -> void:
 func _spawn_delayed_drift(astroid_config: Dictionary) -> void:
 	release_wave_spawn()
 	spawn_astroid(astroid_config)
+
+
+# ----- spawn_bee_2_wave(config) - see enemies/enemy_bee_2.gd -----
+# One bee enemy 2. It moves itself: glides in from the top edge, darts around
+# the back of the screen, then charges and fires stingers at the player
+# (3rd attack: dashes through its reticle and off screen).
+#   enemy         - OPTIONAL - defaults to ENEMY_BEE_2
+#   start_percent - OPTIONAL - where along the top edge it comes in (0-1),
+#                   default LANE_CENTER
+# Returns the bee (it frees itself when it's killed or dashes off screen).
+func spawn_bee_2_wave(config: Dictionary) -> Node2D:
+	var scene: PackedScene = config.get("enemy", ENEMY_BEE_2)
+	var bee = scene.instantiate()
+	add_child(bee)
+	if bee.has_signal("died"):
+		bee.died.connect(_on_enemy_died)
+	note_spawn(0.0)
+	bee.begin(_side_point(Side.TOP, config.get("start_percent", LANE_CENTER)))
+	return bee
 
 
 # ===== ASTROID FORMATIONS =====

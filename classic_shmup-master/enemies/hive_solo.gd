@@ -24,6 +24,19 @@
 # recomputed from fixed points + elapsed time (no per-frame accumulation), so
 # jitter never drifts the enemy off its line.
 #
+# Enemy hooks (all optional - the normal hive has none of them, so it plays
+# exactly as described above). An enemy scene can change its own pattern:
+#   hive_path_overrides() -> Dictionary   - values for any of this script's
+#       exports (e.g. {"stop_fractions": [...], "jitter_duration": 1.0}),
+#       applied when it spawns.
+#   hive_jitter_started(dir: Vector2)     - called as each JITTER begins.
+#   hive_jitter_ended(dir: Vector2)       - called as each JITTER ends; if the
+#       enemy has this, it REPLACES the wall volley.
+#   hive_facing(default_rotation: float, delta: float) -> float
+#       - called once a frame; returns the rotation to use instead of
+#       facing the direction of travel (the jitter shake is still added).
+# Used by enemies/enemy_hive_2.gd (its fly swarm).
+#
 # A level spawns one of these per hive enemy via BaseLevel.spawn_hive_solo()
 # (or SquadWaveLevel.spawn_hive_wave(), which takes side+percent like every
 # other wave pattern) - see levels/hive_level.gd and levels/yellow_level.gd.
@@ -81,7 +94,21 @@ func _ready() -> void:
 	_screensize = get_viewport_rect().size
 	_build_path()
 	_spawn_enemy()
+	_apply_enemy_overrides()
 	_enter_phase(Phase.MOVE)
+
+
+## Lets the enemy scene change this pattern (see "Enemy hooks" above).
+func _apply_enemy_overrides() -> void:
+	if not _enemy.has_method("hive_path_overrides"):
+		return
+	var o: Dictionary = _enemy.hive_path_overrides()
+	for key in o:
+		if key == "stop_fractions":
+			stop_fractions.assign(o[key])
+		elif key in self:
+			set(key, o[key])
+	_build_path()   # stops may have changed
 
 
 static func screen_span(a: Vector2, b: Vector2, size: Vector2) -> Vector2:
@@ -159,6 +186,8 @@ func _enter_phase(phase: Phase) -> void:
 		_enemy.set_engine_on(phase == Phase.MOVE)
 	if phase == Phase.JITTER:
 		_jitter_timer = 0.0  # re-roll on the first frame
+		if is_instance_valid(_enemy) and _enemy.has_method("hive_jitter_started"):
+			_enemy.hive_jitter_started(_dir)
 
 
 func _is_off_screen(pos: Vector2) -> bool:
@@ -177,6 +206,7 @@ func _process(delta: float) -> void:
 
 	delta *= _enemy.move_speed_mult   # Sticky slows the hive's path (status_effects/sticky_status.gd)
 	_phase_time += delta
+	var facing := _facing_now(delta)
 
 	match _phase:
 		Phase.MOVE:
@@ -184,11 +214,11 @@ func _process(delta: float) -> void:
 			var pos: Vector2 = _leg_start + _dir * traveled
 			if _next_stop < _stops.size() and traveled >= _leg_start.distance_to(_stops[_next_stop]):
 				_enemy.position = _stops[_next_stop]
-				_enemy.rotation = _facing
+				_enemy.rotation = facing
 				_enter_phase(Phase.HOLD)
 				return
 			_enemy.position = pos
-			_enemy.rotation = _facing
+			_enemy.rotation = facing
 			# Only despawn once all stops are done, so a start point further
 			# off-screen than DESPAWN_MARGIN doesn't remove it before it enters.
 			if _next_stop >= _stops.size() and _is_off_screen(pos):
@@ -196,7 +226,7 @@ func _process(delta: float) -> void:
 
 		Phase.HOLD:
 			_enemy.position = _stops[_next_stop]
-			_enemy.rotation = _facing
+			_enemy.rotation = facing
 			if _phase_time >= hold_duration:
 				_enter_phase(Phase.JITTER)
 
@@ -204,8 +234,11 @@ func _process(delta: float) -> void:
 			var stop: Vector2 = _stops[_next_stop]
 			if _phase_time >= jitter_duration:
 				_enemy.position = stop
-				_enemy.rotation = _facing
-				_fire_wall_volley()
+				_enemy.rotation = facing
+				if _enemy.has_method("hive_jitter_ended"):
+					_enemy.hive_jitter_ended(_dir)   # its own attack instead of the walls
+				else:
+					_fire_wall_volley()
 				_leg_start = stop
 				_next_stop += 1
 				_enter_phase(Phase.MOVE)
@@ -217,7 +250,15 @@ func _process(delta: float) -> void:
 				_jitter_timer = jitter_update_interval
 			var strength: float = 1.0 if jitter_ramp_up <= 0.0 else clamp(_phase_time / jitter_ramp_up, 0.0, 1.0)
 			_enemy.position = stop + _jitter_offset * strength
-			_enemy.rotation = _facing + _jitter_rotation * strength
+			_enemy.rotation = facing + _jitter_rotation * strength
+
+
+## Which way the hive points this frame: its direction of travel, unless the
+## enemy steers its own facing (hive_facing hook - see "Enemy hooks" above).
+func _facing_now(delta: float) -> float:
+	if is_instance_valid(_enemy) and _enemy.has_method("hive_facing"):
+		return _enemy.hive_facing(_facing, delta)
+	return _facing
 
 
 func _fire_wall_volley() -> void:

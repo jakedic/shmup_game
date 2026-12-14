@@ -300,6 +300,11 @@ static func launch_bubble(player: Player, bubble: Node2D) -> void:
 	if "speed" in bubble:
 		bubble.speed *= get_bubble_launch_speed_mult()
 
+	# Fired mid-jump (e.g. the form ran out in the air): don't let this
+	# jump's own landing shockwave pop it right beside the ship.
+	if player.is_dashing and "ignore_landing_for" in bubble:
+		bubble.ignore_landing_for = maxf(float(Stats.get_stat("player", "dash_duration")), 0.8) + 0.25
+
 	if bubble.has_method("start"):
 		bubble.start(PlayerShooting.ship_center(player) + spawn_offset, launch_direction)
 

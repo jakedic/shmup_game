@@ -1,0 +1,7 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://enemies/flower_enemy.tscn" id="1_base"]
+[ext_resource type="Script" path="res://enemies/enemy_flower_2.gd" id="2_flower2"]
+
+[node name="EnemyFlower2" instance=ExtResource("1_base")]
+script = ExtResource("2_flower2")

@@ -588,6 +588,13 @@ func bounce_off_point(point: Vector2) -> void:
 	_bounce_away_from(point)
 	flash_white()
 
+# Seconds (of time_elapsed) during which this bubble ignores the player's
+# landing shockwave. Set by PlayerAbsorption.launch_bubble() when the bubble
+# is fired mid-jump - most often a transformation running out while you're
+# in the air - so the landing of THAT jump doesn't pop it right next to the
+# ship before it gets away (it looked like no bubble was fired at all).
+var ignore_landing_for: float = 0.0
+
 func on_shockwave_hit(center: Vector2) -> void:
 	"""Called by LandingShockwave when the player's jump-landing ring reaches
 	this bubble ("jumping on it"). What happens is set by the Test menu
@@ -600,6 +607,9 @@ func on_shockwave_hit(center: Vector2) -> void:
 	  pops + explodes   - pops in a big explosion (like shooting it)
 	  powers up (normal)- bounces off the ring and becomes charged
 	If it doesn't pop, it always bounces off the ring."""
+	if ignore_landing_for > 0.0 and time_elapsed < ignore_landing_for:
+		ignore_landing_for = 0.0   # only the landing of the jump it was fired in
+		return
 	if TestOptions.is_on(TestOptions.BUBBLE_JUMP_SHOCKWAVE):
 		_send_shockwave()
 

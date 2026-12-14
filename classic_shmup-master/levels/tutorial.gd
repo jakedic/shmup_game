@@ -1214,6 +1214,14 @@ func _wave_6() -> void:
 		], RED_FROG)
 	show_challenge()   # instructions + challenge fade in now that the talking's done
 
+	# The spawns are split into two halves (~29s and ~28s) so level_0.gd can
+	# run each half as its own wave. Here they still play back to back.
+	await _wave_6_dodge_and_jump()
+	await _wave_6_bombs()
+
+
+## Wave 6, first half (~29s): sections 1 (dodge + shoot) and 2 (jump).
+func _wave_6_dodge_and_jump() -> void:
 	# --- 1. Dodge + shoot ---
 	var gaps := [0.5, 0.3, 0.7, 0.2, 0.8]
 	for row in gaps.size():
@@ -1243,6 +1251,9 @@ func _wave_6() -> void:
 	spawn_bomb_ring({"center_percent": 0.5, "speed": ring_speed, "start_delay": ring_delay, "keep_moving": true, "start_y": -big_ring_radius - FORMATION_ENTRY_MARGIN})
 	await wait(18.0)
 
+
+## Wave 6, second half (~22s of spawns): section 3 (bombs).
+func _wave_6_bombs() -> void:
 	# --- 3. Bombs ---
 	# Walls + medium astroids sweeping through while the bomb rings sit there.
 	for i in 4:
