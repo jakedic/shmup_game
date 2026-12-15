@@ -94,7 +94,7 @@ func open() -> void:
 		for powerup: Dictionary in p["powerups"]:
 			if PlayerPowerUps.is_leveled(powerup):
 				# Default: one level above what you have now (capped).
-				var have: int = Stats.get_powerup_level(powerup.get("id", ""))
+				var have: int = Stats.get_owned_level(powerup.get("id", ""))
 				target_levels[powerup.get("id", "")] = mini(have + 1, PlayerPowerUps.get_max_level(powerup))
 			else:
 				target_levels[powerup.get("id", "")] = 1   # GIVE
@@ -309,7 +309,7 @@ func _draw() -> void:
 		var set_color: Color
 		if _leveled(i):
 			# HAVE: current level (or "--").
-			var have: int = Stats.get_powerup_level(powerup.get("id", ""))
+			var have: int = Stats.get_owned_level(powerup.get("id", ""))
 			var have_text := "--" if have == 0 else "LV %d" % have
 			draw_string(font, Vector2(HAVE_X, y), have_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, PlayerPowerUps.level_color(have) if have > 0 else dim)
 			set_label = "NONE" if lvl == 0 else "LV %d" % lvl

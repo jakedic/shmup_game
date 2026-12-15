@@ -5,6 +5,8 @@ const TestOptions := preload("res://test_options.gd")   # Test menu switches (se
 const TEST_POWERUP_PICKER_SCRIPT := preload("res://test_powerup_picker.gd")
 const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrows + J/Space/Enter
 const PAUSE_MENU_KEYS_SCRIPT := preload("res://pause_menu_keys.gd")
+const ACTIVE_ABILITIES_MENU_SCRIPT := preload("res://active_abilities_menu.gd")
+const GameOptions := preload("res://game_options.gd")   # Options screen switches (saved)
 const Missions := preload("res://levels/missions.gd")   # this level's missions (see MISSIONS below)
 
 # How many choices the end-of-level popup offers at once (see
@@ -139,6 +141,7 @@ func _ready():
 	powerup_choice_popup.powerup_chosen.connect(_on_run_powerup_chosen)
 	if TestOptions.launched_from_test_menu:
 		_add_test_powerup_button()
+	_setup_abilities_menu()
 	# Keyboard controls for the pause menu (buttons + browsing the power-up
 	# squares) - see pause_menu_keys.gd.
 	var pause_keys := PAUSE_MENU_KEYS_SCRIPT.new()
@@ -1163,6 +1166,16 @@ func _on_run_powerup_chosen(powerup: Dictionary) -> void:
 	# level's new_game() (the shop and overworld would otherwise still show
 	# and apply them).
 	Stats.clear_level_modifiers()
+	# Options "8 active abilities": the pick made it more than 8 switched on
+	# - the Abilities menu comes up (still paused) and the level ends once
+	# it's closed (_on_abilities_menu_closed()).
+	if Stats.is_over_active_limit():
+		_abilities_from_pause = false
+		_abilities_menu.open(true)
+		return
+	_finish_won_level()
+
+func _finish_won_level() -> void:
 	is_powerup_choice_active = false
 	# Unpause the tree BEFORE switching scenes (see _on_quit_pressed() for
 	# why - loading the overworld while still paused would leave it unable
@@ -1449,6 +1462,45 @@ func _on_test_powerups_given(picks: Array) -> void:
 		is_paused = true
 		pause_menu.show()
 
+# ===== Options "8 active abilities" (GameOptions.ACTIVE_LIMIT) =====
+# The Abilities menu (active_abilities_menu.gd) picks which kept power-ups
+# are switched on. With the option on, the pause menu gets an "Abilities"
+# button, and the menu opens by itself after the end-of-level pick if that
+# pick made it more than 8 on (_on_run_powerup_chosen()).
+var _abilities_menu: Control = null
+var _abilities_from_pause := false
+
+func _setup_abilities_menu() -> void:
+	_abilities_menu = ACTIVE_ABILITIES_MENU_SCRIPT.new()
+	_abilities_menu.name = "ActiveAbilitiesMenu"
+	pause_menu.get_parent().add_child(_abilities_menu)
+	_abilities_menu.closed.connect(_on_abilities_menu_closed)
+	if not GameOptions.is_on(GameOptions.ACTIVE_LIMIT):
+		return
+	var vbox := pause_menu.get_node_or_null("CenterContainer/VBoxContainer")
+	if vbox == null:
+		return
+	var button := Button.new()
+	button.name = "AbilitiesButton"
+	button.text = "Abilities"
+	button.pressed.connect(_open_abilities_from_pause)
+	vbox.add_child(button)
+	var quit_button := vbox.get_node_or_null("QuitButton")
+	if quit_button:
+		vbox.move_child(button, quit_button.get_index())
+
+func _open_abilities_from_pause() -> void:
+	_abilities_from_pause = true
+	pause_menu.hide()
+	_abilities_menu.open(false)
+
+func _on_abilities_menu_closed() -> void:
+	if _abilities_from_pause:
+		_abilities_from_pause = false
+		pause_menu.show()
+	else:
+		_finish_won_level()
+
 func _on_powerup_collected(powerup_id: String) -> void:
 	# Stats already applied the power-up's stat changes by the time this
 	# fires - this just looks up its name/description (and, for a leveled
@@ -1456,7 +1508,7 @@ func _on_powerup_collected(powerup_id: String) -> void:
 	# until the player acknowledges it. Captured NOW, not when the popup
 	# opens, so several pickups queued back-to-back each show their own level.
 	var powerup: Dictionary = PlayerPowerUps.get_powerup_by_id(powerup_id)
-	var shown := PlayerPowerUps.with_level_info(powerup, Stats.get_powerup_level(powerup_id))
+	var shown := PlayerPowerUps.with_level_info(powerup, Stats.get_owned_level(powerup_id))
 	var accent_color: Color = PlayerPowerUps.get_accent_color_for_powerup_id(powerup_id)
 	show_powerup_popup(shown, accent_color)
 

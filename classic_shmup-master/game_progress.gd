@@ -191,7 +191,7 @@ func _check_powerup_levels() -> void:
 	for id in Stats.leveled_level_levels:
 		ids[id] = true
 	for id in ids:
-		var lv: int = Stats.get_powerup_level(String(id))
+		var lv: int = Stats.get_owned_level(String(id))
 		if lv >= 2 and not _run_reached_lv2.has(id):
 			_run_reached_lv2[id] = true
 			add_stat("powerups_lv2")

@@ -40,6 +40,15 @@ signal currency_changed(new_amount: int)
 # Fired whenever any leveled power-up's level changes (gained, or cleared at
 # the start of a level/run). The side-panel power-up list listens to this.
 signal powerup_levels_changed
+# Options "Keep last 3 per level" (GameOptions.LAST_3_PER_LEVEL): a new
+# pickup pushed this power-up out of the last 3 and it was taken away.
+signal level_powerup_dropped(powerup_id: String)
+# Options "8 active abilities" (GameOptions.ACTIVE_LIMIT): a power-up just
+# kept for the run made it more than GameOptions.MAX_ACTIVE switched on - the
+# Abilities menu should open so the player benches some (BaseLevel / shop).
+signal active_limit_exceeded
+
+const GameOptions := preload("res://game_options.gd")   # Options screen switches (saved)
 
 const CATEGORIES = ["player", "bullet", "bubble", "pollen", "pollen_puff", "honey", "seed"]
 
@@ -435,7 +444,17 @@ func get_run_powerup_level(powerup_id: String) -> int:
 
 func get_powerup_level(powerup_id: String) -> int:
 	"""The level of this power-up that's active right now: run levels plus
-	this level's pickups, capped at its max level. 0 = don't have it."""
+	this level's pickups, capped at its max level. 0 = don't have it, or it's
+	benched (Options "8 active abilities" - see is_powerup_active()). This is
+	what gameplay uses; get_owned_level() ignores benching."""
+	if not is_powerup_active(powerup_id):
+		return 0
+	return get_owned_level(powerup_id)
+
+
+func get_owned_level(powerup_id: String) -> int:
+	"""The level the player OWNS (run + this level, capped), switched on or
+	not. Use for "do they have it / is it maxed / what level to show"."""
 	var total := int(leveled_run_levels.get(powerup_id, 0)) + int(leveled_level_levels.get(powerup_id, 0))
 	return mini(total, PlayerPowerUps.get_max_level_for_id(powerup_id))
 
@@ -452,18 +471,27 @@ func add_leveled_powerup(powerup_id: String, for_run: bool, amount: int = 1) -> 
 	up the info screen) - even when already at max level, so the player
 	still sees "MAX"."""
 	var max_level := PlayerPowerUps.get_max_level_for_id(powerup_id)
+	var new_to_run := false
 	if for_run:
+		new_to_run = get_run_powerup_level(powerup_id) == 0
 		leveled_run_levels[powerup_id] = mini(int(leveled_run_levels.get(powerup_id, 0)) + amount, max_level)
 		chosen_run_powerups.append(powerup_id)
 	else:
-		var room := max_level - get_powerup_level(powerup_id)
+		# Brand new = not owned at all yet (a level-up of something already
+		# owned, this level or for the run, isn't new - see _track_new_level_pickup()).
+		var is_new := get_owned_level(powerup_id) == 0
+		var room := max_level - get_owned_level(powerup_id)
 		if room > 0:
 			leveled_level_levels[powerup_id] = int(leveled_level_levels.get(powerup_id, 0)) + mini(amount, room)
 			collected_powerups.append(powerup_id)
+			if is_new:
+				_track_new_level_pickup(powerup_id)
 	recompute_all()
 	powerup_levels_changed.emit()
 	if not for_run:
 		powerup_collected.emit(powerup_id)
+	if new_to_run:
+		_on_new_run_powerup()
 
 
 func keep_level_powerup_for_run(powerup_id: String) -> void:
@@ -473,12 +501,15 @@ func keep_level_powerup_for_run(powerup_id: String) -> void:
 	twice this level -> kept at level 2. A card the player didn't collect
 	this level (the bonus gray card) still gives one level."""
 	var max_level := PlayerPowerUps.get_max_level_for_id(powerup_id)
+	var new_to_run := get_run_powerup_level(powerup_id) == 0
 	var gained := maxi(int(leveled_level_levels.get(powerup_id, 0)), 1)
 	leveled_run_levels[powerup_id] = mini(int(leveled_run_levels.get(powerup_id, 0)) + gained, max_level)
 	leveled_level_levels.erase(powerup_id)   # now part of the run level - don't count it twice
 	chosen_run_powerups.append(powerup_id)
 	recompute_all()
 	powerup_levels_changed.emit()
+	if new_to_run:
+		_on_new_run_powerup()
 
 
 func carry_owned_level_ups() -> Array:
@@ -530,6 +561,8 @@ func remove_powerup_completely(powerup_id: String) -> void:
 	PlayerPowerUps.remove_for_test()."""
 	leveled_run_levels.erase(powerup_id)
 	leveled_level_levels.erase(powerup_id)
+	inactive_run_powerups.erase(powerup_id)
+	level_new_pickups.erase(powerup_id)
 	for mod_name in level_modifiers.keys():
 		if String(mod_name).begins_with("powerup_%s_" % powerup_id):
 			level_modifiers.erase(mod_name)
@@ -567,6 +600,110 @@ func count_powerup_copies(powerup_id: String) -> int:
 		if String(mod_name).begins_with("run_powerup_%s_" % powerup_id):
 			n += 1
 	return n
+
+
+# ===== Options: KEEP LAST 3 PER LEVEL (GameOptions.LAST_3_PER_LEVEL) =====
+# New power-ups picked up this level, oldest first. Only ones the player
+# didn't own at all count - a level-up of something they already have (this
+# level or for the run) doesn't add an entry or move one. When a new pickup
+# makes it more than GameOptions.LEVEL_KEEP_COUNT, the oldest is taken away
+# (its levels from this level, and it's no longer offered at the end of the
+# level). Cleared with clear_level_modifiers().
+var level_new_pickups: Array = []
+
+
+func _track_new_level_pickup(powerup_id: String) -> void:
+	if not GameOptions.is_on(GameOptions.LAST_3_PER_LEVEL):
+		return
+	level_new_pickups.append(powerup_id)
+	while level_new_pickups.size() > GameOptions.LEVEL_KEEP_COUNT:
+		_drop_level_powerup(String(level_new_pickups.pop_front()))
+
+
+func _drop_level_powerup(powerup_id: String) -> void:
+	"""Take away everything picked up of this power-up THIS level (run
+	levels are untouched - a new pickup can't be one you kept). The caller
+	recomputes."""
+	leveled_level_levels.erase(powerup_id)
+	while collected_powerups.has(powerup_id):
+		collected_powerups.erase(powerup_id)
+	level_powerup_dropped.emit(powerup_id)
+
+
+# ===== Options: 8 ACTIVE ABILITIES (GameOptions.ACTIVE_LIMIT) =====
+# Power-ups kept for the run that the player has benched: still owned (and
+# still level up), but they do nothing - get_powerup_level() reports 0, so
+# no stats and no effects. At most GameOptions.MAX_ACTIVE kept power-ups are
+# switched on. Pickups made during a level aren't part of this (they're
+# always on) unless they're a level-up of a benched one - then it stays off.
+# With the option off, nothing counts as benched (the set is just ignored).
+# Cleared with clear_run_modifiers().
+var inactive_run_powerups: Dictionary = {}   # id -> true
+
+
+func is_powerup_active(powerup_id: String) -> bool:
+	if not GameOptions.is_on(GameOptions.ACTIVE_LIMIT):
+		return true
+	return not inactive_run_powerups.has(powerup_id)
+
+
+func run_powerup_ids() -> Array:
+	"""Every power-up kept for the run (any level), in the order first kept."""
+	var out: Array = []
+	for id in chosen_run_powerups:
+		if not out.has(id) and get_run_powerup_level(id) > 0:
+			out.append(id)
+	for id in leveled_run_levels:
+		if not out.has(id) and get_run_powerup_level(id) > 0:
+			out.append(id)
+	return out
+
+
+func active_run_count() -> int:
+	var n := 0
+	for id in run_powerup_ids():
+		if not inactive_run_powerups.has(id):
+			n += 1
+	return n
+
+
+func is_over_active_limit() -> bool:
+	return GameOptions.is_on(GameOptions.ACTIVE_LIMIT) and active_run_count() > GameOptions.MAX_ACTIVE
+
+
+func set_powerup_active(powerup_id: String, on: bool) -> void:
+	"""Abilities menu: switch a kept power-up on or off (bench it)."""
+	if on:
+		inactive_run_powerups.erase(powerup_id)
+	else:
+		inactive_run_powerups[powerup_id] = true
+	recompute_all()
+	powerup_levels_changed.emit()
+
+
+func enforce_active_limit() -> void:
+	"""Bench the newest kept power-ups until no more than MAX_ACTIVE are on.
+	For places with no chance to ask (the Test menu's LAUNCH) - otherwise the
+	Abilities menu lets the player choose."""
+	if not GameOptions.is_on(GameOptions.ACTIVE_LIMIT):
+		return
+	var active: Array = []
+	for id in run_powerup_ids():
+		if not inactive_run_powerups.has(id):
+			active.append(id)
+	if active.size() <= GameOptions.MAX_ACTIVE:
+		return
+	while active.size() > GameOptions.MAX_ACTIVE:
+		inactive_run_powerups[active.pop_back()] = true
+	recompute_all()
+	powerup_levels_changed.emit()
+
+
+func _on_new_run_powerup() -> void:
+	"""A power-up was just kept for the run for the first time (it starts
+	switched on). Too many on now -> ask for the Abilities menu."""
+	if is_over_active_limit():
+		active_limit_exceeded.emit()
 
 
 func _apply_leveled_powerups(category: String, result: Dictionary) -> void:
@@ -628,7 +765,9 @@ func recompute_all():
 func recompute(category: String):
 	var result: Dictionary = default_stats[category].duplicate()
 	_recompute_factors = {}
-	if fabrication_powerup_count >= 0 and get_powerup_level("hive_fabrication") <= 0:
+	# get_owned_level: benching Fabrication (Options "8 active abilities")
+	# shouldn't make it re-count when it's switched back on.
+	if fabrication_powerup_count >= 0 and get_owned_level("hive_fabrication") <= 0:
 		fabrication_powerup_count = -1
 
 	for key in progression_overrides[category]:
@@ -742,6 +881,7 @@ func clear_run_modifiers():
 			affected_categories[category] = true
 	run_modifiers.clear()
 	chosen_run_powerups.clear()
+	inactive_run_powerups.clear()
 	var had_leveled := not leveled_run_levels.is_empty()
 	leveled_run_levels.clear()
 	if had_leveled:
@@ -788,6 +928,7 @@ func clear_level_modifiers():
 			affected_categories[category] = true
 	level_modifiers.clear()
 	collected_powerups.clear()
+	level_new_pickups.clear()
 	var had_leveled := not leveled_level_levels.is_empty()
 	leveled_level_levels.clear()
 	if had_leveled:

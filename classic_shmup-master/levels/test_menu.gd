@@ -288,6 +288,9 @@ func _launch() -> void:
 		if powerup_checked[i]:
 			var powerup: Dictionary = powerups[i]
 			PlayerPowerUps.grant_for_run(powerup.get("id", ""))
+	# Options "8 active abilities": no menu here, so anything past 8 starts
+	# benched (change it from the pause menu's Abilities).
+	Stats.enforce_active_limit()
 
 	TestOptions.launched_from_test_menu = true
 	GameShell.change_scene(level_paths[level_index])

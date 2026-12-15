@@ -1,5 +1,6 @@
 extends Control
 const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrows + J/Space/Enter
+const MAP_PAUSE_MENU_SCRIPT := preload("res://map_pause_menu.gd")   # P: Continue / Abilities / Quit
 
 # Space-themed overworld map. Draws the planet map tracked by GameProgress
 # (autoload) and lets the player pick where to go next: the arrow keys /
@@ -29,8 +30,14 @@ var stars: Array = []
 @onready var victory_label: Label = $VictoryLabel
 
 
+var _pause_menu: Control   # map_pause_menu.gd, opened with P
+
+
 func _ready() -> void:
 	victory_label.hide()
+	_pause_menu = MAP_PAUSE_MENU_SCRIPT.new()
+	add_child(_pause_menu)
+	_pause_menu.closed.connect(func(): _opened_msec = Time.get_ticks_msec())
 
 	stars.clear()
 	for i in range(STAR_COUNT):
@@ -70,6 +77,12 @@ var _opened_msec := Time.get_ticks_msec()   # see MenuKeys.too_soon()
 
 func _input(event: InputEvent) -> void:
 	if showing_victory:
+		return
+	if _pause_menu and _pause_menu.visible:
+		return   # the pause menu handles its own keys
+	if event.is_action_pressed("pause"):
+		_pause_menu.open()
+		get_viewport().set_input_as_handled()
 		return
 
 	if available.size() > 1:

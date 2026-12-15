@@ -1437,7 +1437,7 @@ static func is_maxed(powerup_id: String) -> bool:
 	var powerup := get_powerup_by_id(powerup_id)
 	if powerup.is_empty() or not is_leveled(powerup):
 		return false
-	return Stats.get_powerup_level(powerup_id) >= get_max_level(powerup)
+	return Stats.get_owned_level(powerup_id) >= get_max_level(powerup)   # owned, benched or not
 
 
 static func grant_for_level(powerup_id: String, levels: int = 1) -> void:

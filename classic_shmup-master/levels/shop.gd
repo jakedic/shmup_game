@@ -3,6 +3,8 @@ const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrow
 const POWERUP_POPUP_SCENE := preload("res://powerup_popup.tscn")
 const TestOptions := preload("res://test_options.gd")
 const Upgrades := preload("res://upgrades.gd")
+const ACTIVE_ABILITIES_MENU_SCRIPT := preload("res://active_abilities_menu.gd")
+const MAP_PAUSE_MENU_SCRIPT := preload("res://map_pause_menu.gd")   # P: Continue / Abilities / Quit
 
 ## Space-themed shop screen, reached by landing on an overworld shop node
 ## (GameProgress.is_shop_node()). Uses the whole screen to the right of the
@@ -166,6 +168,13 @@ var _message_t := 999.0
 
 var _opened_msec := Time.get_ticks_msec()   # see MenuKeys.too_soon()
 
+# Options "8 active abilities": buying a new power-up that makes it more than
+# 8 switched on opens the Abilities menu (active_abilities_menu.gd) once any
+# result popup / picker is closed - see _process().
+var _abilities_menu: Control
+var _abilities_pending := false
+var _pause_menu: Control   # map_pause_menu.gd, opened with P
+
 
 func _ready() -> void:
 	GameShell.set_wide_mode(true)
@@ -192,9 +201,22 @@ func _ready() -> void:
 	add_child(_popup)
 	_popup.continue_pressed.connect(func(): _popup.hide())
 
+	_abilities_menu = ACTIVE_ABILITIES_MENU_SCRIPT.new()
+	add_child(_abilities_menu)
+	_abilities_menu.closed.connect(func(): _opened_msec = Time.get_ticks_msec())
+	Stats.active_limit_exceeded.connect(_on_active_limit_exceeded)
+
+	_pause_menu = MAP_PAUSE_MENU_SCRIPT.new()
+	add_child(_pause_menu)
+	_pause_menu.closed.connect(func(): _opened_msec = Time.get_ticks_msec())
+
 	resized.connect(_on_resized)
 	_on_resized()
 	set_process(true)
+
+
+func _on_active_limit_exceeded() -> void:
+	_abilities_pending = true
 
 
 func _pack_count() -> int:
@@ -260,6 +282,14 @@ func _on_resized() -> void:
 
 func _process(delta: float) -> void:
 	pulse_time += delta
+	if (_abilities_menu and _abilities_menu.visible) or (_pause_menu and _pause_menu.visible):
+		queue_redraw()
+		return
+	if _abilities_pending and _picker.is_empty() and not (_popup and _popup.visible):
+		_abilities_pending = false
+		if Stats.is_over_active_limit():
+			_abilities_menu.open(true)
+			return
 	# Bogo Pogo free items, one at a time once nothing else is open.
 	if _bogo_pending > 0 and _picker.is_empty() and not (_popup and _popup.visible):
 		_bogo_pending -= 1
@@ -318,8 +348,18 @@ func _layout_slots() -> void:
 # ---------------------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
+	if _abilities_menu and _abilities_menu.visible:
+		return   # the Abilities menu handles its own keys
+	if _pause_menu and _pause_menu.visible:
+		return   # so does the pause menu
 	if _popup and _popup.visible:
 		return   # the popup handles its own "press any button"
+	if event.is_action_pressed("pause") and _picker.is_empty():
+		if is_paused:
+			_end_browse()
+		_pause_menu.open()
+		get_viewport().set_input_as_handled()
+		return
 	if not _picker.is_empty():
 		_picker_input(event)
 		get_viewport().set_input_as_handled()
@@ -417,7 +457,7 @@ func _activate(slot: Dictionary) -> void:
 
 func _show_got(powerup_id: String) -> void:
 	"""The level pickup popup, for something bought at random."""
-	var powerup := PlayerPowerUps.with_level_info(PlayerPowerUps.get_powerup_by_id(powerup_id), Stats.get_powerup_level(powerup_id))
+	var powerup := PlayerPowerUps.with_level_info(PlayerPowerUps.get_powerup_by_id(powerup_id), Stats.get_owned_level(powerup_id))
 	_popup.show_powerup(powerup, PlayerPowerUps.get_accent_color_for_powerup_id(powerup_id))
 
 
