@@ -386,10 +386,33 @@ func _bounce_off_walls() -> void:
 		position.y = 0
 		direction.y = abs(direction.y)
 		_register_bounce()
-	elif TestOptions.is_on(TestOptions.BUBBLE_BOTTOM_BOUNCE) and position.y >= screensize.y:
+	elif position.y >= screensize.y and _bounces_off_bottom():
 		position.y = screensize.y
 		direction.y = -abs(direction.y)
+		if TestOptions.is_on(TestOptions.BUBBLE_BOTTOM_COSTS_CHARGES):
+			_lose_charges(BOTTOM_BOUNCE_CHARGE_COST)
 		_register_bounce()
+
+# ---- Test menu: "Bottom bounce costs 2 charges" (TestOptions.BUBBLE_BOTTOM_COSTS_CHARGES) ----
+# With it on, a charged bubble bounces off the bottom of the screen but loses
+# BOTTOM_BOUNCE_CHARGE_COST of its charges (only 1 left -> loses that one).
+# An uncharged bubble doesn't bounce - it falls out the bottom and is gone.
+# This replaces "Bounces off the bottom" while it's on.
+const BOTTOM_BOUNCE_CHARGE_COST := 2
+
+func _bounces_off_bottom() -> bool:
+	if TestOptions.is_on(TestOptions.BUBBLE_BOTTOM_COSTS_CHARGES):
+		return is_shockwave_charged and _charge_touches_left > 0
+	return TestOptions.is_on(TestOptions.BUBBLE_BOTTOM_BOUNCE)
+
+func _lose_charges(count: int) -> void:
+	"""Use up `count` stored charges at once (clearing the charge if that
+	takes it to zero)."""
+	_charge_touches_left -= count
+	if _charge_touches_left <= 0:
+		_clear_shockwave_charge()
+	else:
+		_refresh_charge_outline()
 
 func _apply_bubble_attraction(delta: float) -> void:
 	"""Once two plain bubbles get close enough (BUBBLE_ATTRACTION_RADIUS),
