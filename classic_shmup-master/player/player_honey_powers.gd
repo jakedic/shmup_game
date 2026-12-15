@@ -26,7 +26,8 @@ const JUMP_WALL_SPREAD_DEG := 25.0  # same spread as the hive enemy's 3 walls
 const JUMP_WALL_DAMAGE := 2
 const JUMP_WALL_SPEED := 160.0
 const JUMP_WALL_RANGE := 200.0
-const JUMP_WALL_PASSES := 2         # enemies each wall goes on through after hitting one
+const JUMP_WALL_PASSES := 0         # 0 = each wall is used up by the first enemy it hits (it also
+                                    # disappears after blocking one enemy bullet - see honey_wall_shot.gd)
 
 # --- Sticky Burst ---
 const BURST_GLOB_COUNT := 8

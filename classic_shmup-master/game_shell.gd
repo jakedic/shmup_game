@@ -61,6 +61,11 @@ const PORTRAIT_NERVOUS_TEXTURE := "res://Art assets/Hud assets/Player_Nervous_as
 const PORTRAIT_SHAKE_DURATION := 0.35
 const PORTRAIT_SHAKE_STRENGTH := 22.0   # art px (the frame is ~341 art px wide)
 const PORTRAIT_REGION := Rect2(0, 1695, 341, 351)
+# The darker interior of the portrait window (inside its dark outline), in
+# art px relative to PORTRAIT_REGION. The face is clipped to this rect so the
+# helmet and shoulders never spill onto the lighter frame. Shrink the height
+# to 262 to clip at the bottom edge of the screen (above the vent stripes).
+const PORTRAIT_INTERIOR := Rect2(27, 28, 290, 301)
 const STATS_BOX_REGION := Rect2(346, 1695, 521, 329)
 
 # How big the two pieces get: they fill their side panel's width (minus
@@ -817,7 +822,17 @@ func _build_hud() -> void:
 	nervous_atlas.atlas = load(PORTRAIT_NERVOUS_TEXTURE)
 	nervous_atlas.region = PORTRAIT_REGION
 	_portrait_nervous_tex = nervous_atlas
-	_portrait_shake_root.add_child(_portrait)
+	# Clip the face to the window's interior. The face rect is offset by the
+	# interior's position so it still lines up with the window art.
+	var portrait_clip := Control.new()
+	portrait_clip.name = "PortraitClip"
+	portrait_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	portrait_clip.clip_contents = true
+	portrait_clip.position = PORTRAIT_INTERIOR.position
+	portrait_clip.size = PORTRAIT_INTERIOR.size
+	_portrait_shake_root.add_child(portrait_clip)
+	_portrait.position = -PORTRAIT_INTERIOR.position
+	portrait_clip.add_child(_portrait)
 
 	# ---- Right panel: stats box (score, life, multiplier + bar) ----
 	_stats_box = Control.new()
