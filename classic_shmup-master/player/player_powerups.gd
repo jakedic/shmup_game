@@ -114,9 +114,9 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 		"name": "Debilitating Dust",
 		"description": "Pollinated enemies become even more susceptible to damage.",
 		"levels": [
-			{"summary": "Pollinated: +55% damage taken", "stats": {"pollen": {"pollinated_damage_bonus": {"op": "set", "value": 0.55}}}},
-			{"summary": "Pollinated: +60% damage taken", "stats": {"pollen": {"pollinated_damage_bonus": {"op": "set", "value": 0.60}}}},
-			{"summary": "Pollinated: +65% damage taken", "stats": {"pollen": {"pollinated_damage_bonus": {"op": "set", "value": 0.65}}}},
+			{"summary": "Pollinated: +27.5% damage taken", "stats": {"pollen": {"pollinated_damage_bonus": {"op": "set", "value": 0.275}}}},
+			{"summary": "Pollinated: +30% damage taken", "stats": {"pollen": {"pollinated_damage_bonus": {"op": "set", "value": 0.30}}}},
+			{"summary": "Pollinated: +32.5% damage taken", "stats": {"pollen": {"pollinated_damage_bonus": {"op": "set", "value": 0.325}}}},
 		],
 	},
 	{
@@ -183,11 +183,11 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "yellow_long_shot",
 		"name": "Long Shot",
-		"description": "Your shots fly farther and hit harder the farther they travel (+100% damage per base shot range travelled).",
+		"description": "Your shots fly farther and hit harder the farther they travel (+50% damage per base shot range travelled).",
 		"levels": [
-			{"summary": "Shot distance x1.25", "stats": {"bullet": {"distance_damage_bonus": {"op": "set", "value": 1.0}, "max_distance": {"op": "mult", "value": 1.25}}}},
-			{"summary": "Shot distance x1.5", "stats": {"bullet": {"distance_damage_bonus": {"op": "set", "value": 1.0}, "max_distance": {"op": "mult", "value": 1.5}}}},
-			{"summary": "Shot distance x1.75", "stats": {"bullet": {"distance_damage_bonus": {"op": "set", "value": 1.0}, "max_distance": {"op": "mult", "value": 1.75}}}},
+			{"summary": "Shot distance x1.25", "stats": {"bullet": {"distance_damage_bonus": {"op": "set", "value": 0.5}, "max_distance": {"op": "mult", "value": 1.25}}}},
+			{"summary": "Shot distance x1.5", "stats": {"bullet": {"distance_damage_bonus": {"op": "set", "value": 0.5}, "max_distance": {"op": "mult", "value": 1.5}}}},
+			{"summary": "Shot distance x1.75", "stats": {"bullet": {"distance_damage_bonus": {"op": "set", "value": 0.5}, "max_distance": {"op": "mult", "value": 1.75}}}},
 		],
 	},
 	{
@@ -203,16 +203,16 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "yellow_heavy_rounds",
 		"name": "Focused Fire",
-		"description": "Your main shot fires half as often but does triple damage and passes through enemies.",
+		"description": "Your main shot fires half as often but does 2.5x damage and passes through enemies.",
 		# shoot_cooldown x2 = half the fire rate (in yellow form this also
 		# doubles the charge time - see PlayerChargeShot). Damage and the
 		# slower fire rate stay the same at every level; each level adds one
 		# more enemy the shot passes through (same penetration_count stat as
 		# gray_penetration, so the two stack).
 		"levels": [
-			{"summary": "Passes through 1 enemy", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 2.0}}, "bullet": {"damage": {"op": "mult", "value": 3.0}, "penetration_count": {"op": "add", "value": 1}}}},
-			{"summary": "Passes through 2 enemies", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 2.0}}, "bullet": {"damage": {"op": "mult", "value": 3.0}, "penetration_count": {"op": "add", "value": 2}}}},
-			{"summary": "Passes through 3 enemies", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 2.0}}, "bullet": {"damage": {"op": "mult", "value": 3.0}, "penetration_count": {"op": "add", "value": 3}}}},
+			{"summary": "Passes through 1 enemy", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 2.0}}, "bullet": {"damage": {"op": "mult", "value": 2.5}, "penetration_count": {"op": "add", "value": 1}}}},
+			{"summary": "Passes through 2 enemies", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 2.0}}, "bullet": {"damage": {"op": "mult", "value": 2.5}, "penetration_count": {"op": "add", "value": 2}}}},
+			{"summary": "Passes through 3 enemies", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 2.0}}, "bullet": {"damage": {"op": "mult", "value": 2.5}, "penetration_count": {"op": "add", "value": 3}}}},
 		],
 	},
 ]
@@ -455,13 +455,13 @@ const COMB_SOURCE_POWERUP_IDS: Array[String] = [
 
 ## ===== WHITE (flower) POWER-UPS =====
 ## Built around the "seeded" status (status_effects/seeded_status.gd): a
-## seeded enemy stores the damage it takes for 3 seconds (or until it has
-## taken 3), then a flower blooms on it and deals 50% of that back; an enemy
-## that dies while seeded or from the bloom drops a petal that heals 1. Shared code: player/player_seed_powers.gd.
+## seeded enemy gets a flower blooming on it 1 second later for 1 damage per
+## second it was seeded (since 2026-12-17); an enemy that dies while seeded or from the
+## bloom drops a petal that heals 1. Shared code: player/player_seed_powers.gd.
 const WHITE_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "white_flower_laser",
-		# player/player_seed_powers.gd _update_secondary_laser(). Charges 0.9s, 1 damage every 0.15s, 0.5s rest after each laser.
+		# player/player_seed_powers.gd _update_secondary_laser(). Charges 0.9s, 0.5 damage every 0.15s (averaged), 0.5s rest after each laser.
 		"name": "Secondary Shot: Blossoming Beam",
 		"description": "While holding shoot, a laser charges just left of your main shot, then fires straight up like the flower enemy's. It stops at the first enemy it hits.",
 		"levels": [
@@ -496,7 +496,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 		"id": "white_germination_blast",
 		# bullets/bubble.gd create_pop_damage(). Jump pop radius is 72px (80 x 0.9).
 		"name": "Germination Gale",
-		"description": "Jumping on a bubble to pop it seeds every enemy around it before the blast hits, so the blast counts toward their bloom.",
+		"description": "Jumping on a bubble to pop it seeds every enemy around it before the blast hits.",
 		"levels": [
 			{"summary": "Seeds within 72px", "stats": {"seed": {"germination_radius_mult": {"op": "set", "value": 1.0}}}},
 			{"summary": "Seeds within 86px", "stats": {"seed": {"germination_radius_mult": {"op": "set", "value": 1.2}}}},
@@ -624,13 +624,13 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "white_sequential_shot",
-		# PlayerShooting.shoot(). Follow-ups 0.05s apart. Damage x0.7 at every level.
+		# PlayerShooting.shoot(). Follow-ups 0.05s apart. Damage x0.5 at every level.
 		"name": "Sequential Shot",
-		"description": "Your main shot does 30% less damage, but extra shots follow right behind each one.",
+		"description": "Your main shot does 50% less damage, but extra shots follow right behind each one.",
 		"levels": [
-			{"summary": "+1 shot behind", "stats": {"player": {"sequential_shots": {"op": "set", "value": 1}}, "bullet": {"damage": {"op": "mult", "value": 0.7}}}},
-			{"summary": "+2 shots behind", "stats": {"player": {"sequential_shots": {"op": "set", "value": 2}}, "bullet": {"damage": {"op": "mult", "value": 0.7}}}},
-			{"summary": "+3 shots behind", "stats": {"player": {"sequential_shots": {"op": "set", "value": 3}}, "bullet": {"damage": {"op": "mult", "value": 0.7}}}},
+			{"summary": "+1 shot behind", "stats": {"player": {"sequential_shots": {"op": "set", "value": 1}}, "bullet": {"damage": {"op": "mult", "value": 0.5}}}},
+			{"summary": "+2 shots behind", "stats": {"player": {"sequential_shots": {"op": "set", "value": 2}}, "bullet": {"damage": {"op": "mult", "value": 0.5}}}},
+			{"summary": "+3 shots behind", "stats": {"player": {"sequential_shots": {"op": "set", "value": 3}}, "bullet": {"damage": {"op": "mult", "value": 0.5}}}},
 		],
 	},
 ]
@@ -792,9 +792,9 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		# over a run of shots (x1.5 = shots alternate 1 and 2 damage) - see
 		# PlayerShooting.configure_bullet().
 		"levels": [
-			{"summary": "Damage x1.25", "stats": {"bullet": {"damage": {"op": "mult", "value": 1.25}}}},
-			{"summary": "Damage x1.5", "stats": {"bullet": {"damage": {"op": "mult", "value": 1.5}}}},
-			{"summary": "Damage x1.75", "stats": {"bullet": {"damage": {"op": "mult", "value": 1.75}}}},
+			{"summary": "Damage x1.2", "stats": {"bullet": {"damage": {"op": "mult", "value": 1.2}}}},
+			{"summary": "Damage x1.4", "stats": {"bullet": {"damage": {"op": "mult", "value": 1.4}}}},
+			{"summary": "Damage x1.6", "stats": {"bullet": {"damage": {"op": "mult", "value": 1.6}}}},
 		],
 	},
 	{
@@ -843,11 +843,11 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"id": "gray_fire_rate",
 		"name": "Furious Fire",
 		"description": "Increases how often the ship fires its main shot.",
-		# Fire rate x1.25 = the time between shots divided by 1.25.
+		# Fire rate x1.2 = the time between shots divided by 1.2.
 		"levels": [
-			{"summary": "Fire rate x1.25", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 1.0 / 1.25}}}},
-			{"summary": "Fire rate x1.5", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 1.0 / 1.5}}}},
-			{"summary": "Fire rate x1.75", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 1.0 / 1.75}}}},
+			{"summary": "Fire rate x1.2", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 1.0 / 1.2}}}},
+			{"summary": "Fire rate x1.4", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 1.0 / 1.4}}}},
+			{"summary": "Fire rate x1.6", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 1.0 / 1.6}}}},
 		],
 	},
 	{
@@ -855,9 +855,9 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"name": "Forceful Falling",
 		"description": "Increases the damage of the shockwave when you land a jump.",
 		"levels": [
-			{"summary": "Jump damage x1.25", "stats": {"player": {"jump_damage": {"op": "mult", "value": 1.25}}}},
 			{"summary": "Jump damage x1.5", "stats": {"player": {"jump_damage": {"op": "mult", "value": 1.5}}}},
-			{"summary": "Jump damage x1.75", "stats": {"player": {"jump_damage": {"op": "mult", "value": 1.75}}}},
+			{"summary": "Jump damage x2", "stats": {"player": {"jump_damage": {"op": "mult", "value": 2.0}}}},
+			{"summary": "Jump damage x2.5", "stats": {"player": {"jump_damage": {"op": "mult", "value": 2.5}}}},
 		],
 	},
 	{
@@ -1765,11 +1765,11 @@ static func with_level_info(powerup: Dictionary, level: int) -> Dictionary:
 ## power-up involves from its name/description.
 const STATUS_NOTES := [
 	{"key": "pollinated", "match": "pollinat", "name": "POLLINATED", "color": Color(1.0, 0.85, 0.25),
-		"text": "Takes 50% more damage. Leaves a small patch of pollen when it dies."},
+		"text": "Takes 25% more damage and deals 25% less. Leaves a small patch of pollen when it dies."},
 	{"key": "sticky", "match": "sticky", "name": "STICKY", "color": Color(1.0, 0.6, 0.15),
 		"text": "Moves 40% slower for 4s (bosses 20%)."},
 	{"key": "seeded", "match": "seed", "name": "SEEDED", "color": Color(0.95, 0.95, 0.95),
-		"text": "After 3s (or 3 damage) a flower blooms and hits it for 50% of the damage it took. Drops a healing petal if it dies."},
+		"text": "After 1s a flower blooms on it for 1 damage per second it was seeded. Drops a healing petal if it dies."},
 ]
 
 

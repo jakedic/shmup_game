@@ -127,6 +127,7 @@ func _process_armed(delta: float) -> void:
 
 func _burst() -> void:
 	var roots := Flower2Roots.new()
+	PollinatedStatus.tag_shot(roots, self)   # the flower is gone right after - remember now
 	GameShell.game_root().add_child(roots)
 	roots.global_position = global_position
 	# Gone without dying (no score, no explosion) - the roots are the blast.

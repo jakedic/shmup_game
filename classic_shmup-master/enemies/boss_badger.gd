@@ -432,7 +432,7 @@ func _process_eyes(delta: float) -> void:
 			if _laser_hit_cooldown <= 0.0:
 				for area in _laser_box.get_overlapping_areas():
 					if area is Player:
-						(area as Player).take_damage(laser_damage)
+						(area as Player).take_damage(laser_damage, self)
 						_laser_hit_cooldown = laser_damage_interval
 						break
 			if _eye_timer <= 0.0:
@@ -721,6 +721,7 @@ func _shake_off_belt(side: int) -> void:
 		var y: float = 40.0 + step * (i + (0.25 if side < 0 else 0.75))
 		var dir := out.rotated(randf_range(-tilt, tilt))
 		var wall := WALL_SCENE.instantiate()
+		PollinatedStatus.tag_shot(wall, self)
 		GameShell.game_root().add_child(wall)
 		wall.start(Vector2(edge, y), dir)
 	for i in shake_bees_per_belt:
@@ -756,6 +757,7 @@ func _restore_belts() -> void:
 
 func _release_shockwave(at: Vector2) -> void:
 	var wave = ShockwaveScript.new()
+	PollinatedStatus.tag_shot(wave, self)
 	wave.damage = shockwave_damage
 	wave.expand_speed = shockwave_speed
 	wave.position = at
@@ -804,7 +806,7 @@ func _process_sweep(delta: float) -> void:
 					# Mid-jump (or the grace right after landing) the beams
 					# pass underneath - that's how you dodge this one.
 					if area is Player and not PlayerHealth.is_invincible(area as Player):
-						(area as Player).take_damage(laser_damage)
+						(area as Player).take_damage(laser_damage, self)
 						_sweep_hit_cooldown = laser_damage_interval
 						break
 			if position.x >= _sweep_end_x():
@@ -870,6 +872,12 @@ var _slowable_tweens: Array[Tween] = []
 
 func _boss_speed_mult() -> float:
 	return BaseEnemy.slowest_move_mult([head, left_arm, right_arm])
+
+
+func pollination_pieces() -> Array:
+	"""PollinatedStatus.weakens(): while any piece is pollinated, everything
+	the badger does to the player deals 25% less."""
+	return [head, left_arm, right_arm]
 
 
 func _slowable(tw: Tween) -> Tween:

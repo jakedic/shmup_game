@@ -31,8 +31,7 @@ extends RefCounted
 ## While charging, the ship blinks white (bright for the triple charge).
 ##
 ## Every enemy a laser hits becomes SEEDED (status_effects/seeded_status.gd):
-## 3 seconds later (or once it has taken 3 damage) a flower blooms on it and
-## deals back part of the damage it took meanwhile. Speedy Synthesis (white power-up, Stats
+## 1 second later a flower blooms on it for 1 damage. Speedy Synthesis (white power-up, Stats
 ## "seed"/"laser_charge_mult") shortens both charge times.
 ##
 ## cancel() is called from PlayerAbsorption.reset_to_default_form() so no

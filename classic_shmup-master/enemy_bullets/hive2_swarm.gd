@@ -136,7 +136,9 @@ func _on_area_entered(area):
 
 func _hit_player(player: Area2D) -> void:
 	if player.has_method("take_damage"):
-		player.take_damage(damage)
+		# Its hive while it's still around (pollinated now?), else the tag
+		# set when it launched (enemy_hive_2.gd).
+		player.take_damage(damage, _hive if is_instance_valid(_hive) and not has_meta(PollinatedStatus.SHOT_META) else self)
 	_rehit = REHIT_TIME
 
 

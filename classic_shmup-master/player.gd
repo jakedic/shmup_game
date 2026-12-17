@@ -704,9 +704,10 @@ func _on_extra_life_used() -> void:
 		var left: int = GameProgress.extra_lives_left()
 		level.say("Remarkable Revival! Back to full health.%s" % ("" if left <= 0 else " (%d extra life left)" % left))
 
-func take_damage(damage_amount: int = 1):
-	"""Take damage from enemies or hazards"""
-	PlayerHealth.take_damage(self, damage_amount)
+func take_damage(damage_amount: int = 1, from: Node = null):
+	"""Take damage from enemies or hazards (`from` = the enemy or its shot -
+	see PlayerHealth.take_damage())."""
+	PlayerHealth.take_damage(self, damage_amount, from)
 
 func flash_damage():
 	"""Visual feedback when taking damage"""

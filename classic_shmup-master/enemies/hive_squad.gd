@@ -96,6 +96,12 @@ var _top_swap_timer: float = 0.0
 var _top_member: int = 0
 
 
+func pollination_pieces() -> Array:
+	"""PollinatedStatus.weakens(): the squad's walls are weaker while any
+	member is pollinated."""
+	return _members
+
+
 func _ready() -> void:
 	_screensize = get_viewport_rect().size
 	_build_path()
@@ -316,5 +322,6 @@ func _fire_wall_volley() -> void:
 	for k in range(count):
 		var dir: Vector2 = Vector2.DOWN.rotated(TAU * float(k) / float(count))
 		var wall := WALL_SCENE.instantiate()
+		PollinatedStatus.tag_shot(wall, self)   # any pollinated member (pollination_pieces)
 		GameShell.game_root().add_child(wall)
 		wall.start(to_global(_meet), dir)

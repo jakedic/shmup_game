@@ -42,8 +42,8 @@ static var _last_bubble_bloom_msec: int = -BUBBLE_BLOOM_COOLDOWN_MSEC
 const SECONDARY_X_OFFSET := -10.0      # px left of the main shot
 const SECONDARY_CHARGE_TIME := 0.9     # same as the flower enemy (Speedy Synthesis shortens it)
 const SECONDARY_LASER_TIME := 0.5      # at level 1; x1.5 / x2 at levels 2 / 3
-const SECONDARY_DAMAGE := 1.0          # per hit
 const SECONDARY_DAMAGE_INTERVAL := 0.15
+const SECONDARY_DAMAGE := 0.5          # per hit (every 0.15s), averaged - 1, 0, 1, 0... (was 1 - 2026-12-17)
 const SECONDARY_COOLDOWN := 0.5        # seconds after a laser ends before the next charge starts
 const SECONDARY_META := "seed_secondary_laser"   # {beam, stage, t}
 

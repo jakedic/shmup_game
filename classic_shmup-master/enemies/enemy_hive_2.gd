@@ -82,6 +82,7 @@ func hive_jitter_ended(dir: Vector2) -> void:
 		var to_player = _to_player(_swarm.global_position)
 		if to_player != null:
 			aim = to_player
+		PollinatedStatus.tag_shot(_swarm, self)   # pollinated at launch = weaker swarm
 		_swarm.launch(aim)
 		# Point the way the swarm went, then turn back after a moment.
 		_launch_rotation = HiveSolo.facing_rotation_for(aim)

@@ -391,7 +391,7 @@ func handle_enemy_collision(area: Area2D):
 			_release_pollen_cone(hit_position, area)
 		
 		# (Pollinated shots used to bounce on to the next enemy here - removed
-		# 2026-12-10; pollination is now +50% damage taken, see
+		# 2026-12-10; pollination is now +25% damage taken (2026-12-17), see
 		# status_effects/pollinated_status.gd.)
 		
 		# A status that blocks pierce consumption (e.g. pollinated) means

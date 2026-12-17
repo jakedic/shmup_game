@@ -7,16 +7,14 @@
 ## Dispersal, Germination Blast, Seed Carrier - player/player_seed_powers.gd
 ## and bullets/bubble.gd).
 ##
-## A seeded enemy has roots growing over it for DURATION (3) seconds. Every
-## bit of damage it takes in that time is stored. When the time is up - or
-## as soon as it has taken BLOOM_TRIGGER_DAMAGE (3) damage, whichever comes
-## first - a flower blooms on it and it takes back Stats
-## "seed"/"bloom_damage_pct" (50%) of everything stored, in one hit:
-##
-##     bloom = 50% x Growing Nutrients x (other damage + laser damage x Photosynthesis)
-##
-## (Growing Nutrients = Stats "seed"/"bloom_damage_mult", Photosynthesis =
-## "seed"/"laser_bloom_mult" - laser damage is any hit tagged {"laser": true}.)
+## A seeded enemy has roots growing over it for DURATION (1) second, then a
+## flower blooms on it for BLOOM_DAMAGE_PER_SECOND (1) x the seconds it was
+## seeded (Strengthened Seeds: 1.1 / 1.2 / 1.3s = 1.1 / 1.2 / 1.3 damage),
+## x Nourishing Nutrients (1.25 / 1.5 / 1.75), x Photosynthesis (1.5 / 2 /
+## 2.5) if any laser hit it while it was seeded. Fractions are averaged over
+## blooms. The bloom hit counts pollination like any other hit. (Changed
+## 2026-12-17 - it used to store the damage taken while seeded, bloom early
+## at 3 stored and deal back 50%.)
 ## If it dies while seeded (from anything) or the bloom kills it, it drops a
 ## petal (BloomPetal below) that heals the player Stats "seed"/"petal_heal"
 ## (1) when they fly into it.
@@ -34,14 +32,13 @@ extends StatusEffectHandler
 const PowerAlterations := preload("res://player/power_alterations.gd")
 
 const STATUS_NAME := "seeded"   # same as StatusEffects.SEEDED
-const DURATION := 3.0           # seconds from seeding to bloom
-const BLOOM_TRIGGER_DAMAGE := 3 # ...or it blooms early once it has taken this much damage
+const DURATION := 1.0           # seconds from seeding to bloom (Strengthened Seeds makes it longer)
+const BLOOM_DAMAGE_PER_SECOND := 1.0   # bloom damage per second the enemy was seeded
 
 const TIMER_NAME := "SeededTimer"
 const VISUAL_NAME := "SeededRoots"
-const META_DAMAGE := "seed_stored_damage"
-const META_LASER := "seed_stored_laser_damage"
-const META_BLOOMING := "seed_blooming"   # an early bloom is already on its way
+const META_SECONDS := "seed_seconds"     # how long this seed lasts (= bloom damage x1)
+const META_LASER := "seed_laser_hit"     # a laser hit it while seeded (Photosynthesis)
 
 const FLOWER_TEXTURE := preload("res://Art assets/Player assets and transformations/Flower.png")
 const FLOWER_REGION := Rect2(1010, 627, 807, 805)   # same crop as the flower enemy
@@ -49,9 +46,8 @@ const FLOWER_REGION := Rect2(1010, 627, 807, 805)   # same crop as the flower en
 
 func on_apply(enemy: BaseEnemy, data: Dictionary) -> void:
 	var duration := DURATION * PowerAlterations.value(String(data.get("source", "")), "strengthened_seeds", 1.0)
-	enemy.set_meta(META_DAMAGE, 0.0)
-	enemy.set_meta(META_LASER, 0.0)
-	enemy.set_meta(META_BLOOMING, false)
+	enemy.set_meta(META_SECONDS, duration)
+	enemy.set_meta(META_LASER, false)
 
 	var timer := Timer.new()
 	timer.name = TIMER_NAME
@@ -73,22 +69,11 @@ func on_reapply(_enemy: BaseEnemy, _data: Dictionary) -> void:
 	pass   # already seeded - let the bloom come on time
 
 
-func on_owner_damaged(enemy: BaseEnemy, amount: int, context: Dictionary) -> void:
-	if context.get("source", "") == "bloom" or amount <= 0:
-		return
+func on_owner_damaged(enemy: BaseEnemy, _amount: int, context: Dictionary) -> void:
+	# Photosynthesis: remember a laser hit it while seeded. (Any player laser -
+	# flower form, Blossoming Beam, bloom flowers - tags its hits "laser".)
 	if context.get("laser", false):
-		enemy.set_meta(META_LASER, float(enemy.get_meta(META_LASER, 0.0)) + amount)
-	else:
-		enemy.set_meta(META_DAMAGE, float(enemy.get_meta(META_DAMAGE, 0.0)) + amount)
-	# Enough damage stored - bloom now instead of waiting for the timer.
-	# Deferred, because this runs in the middle of the enemy's take_damage()
-	# (before this hit's damage is subtracted).
-	var stored: float = float(enemy.get_meta(META_DAMAGE, 0.0)) + float(enemy.get_meta(META_LASER, 0.0))
-	if stored >= BLOOM_TRIGGER_DAMAGE and not enemy.get_meta(META_BLOOMING, false):
-		enemy.set_meta(META_BLOOMING, true)
-		(func():
-			if is_instance_valid(enemy):
-				_bloom(enemy)).call_deferred()
+		enemy.set_meta(META_LASER, true)
 
 
 func on_owner_died(enemy: BaseEnemy, _context: Dictionary) -> void:
@@ -105,28 +90,31 @@ func on_remove(enemy: BaseEnemy) -> void:
 			node.queue_free()
 
 
-static func bloom_damage(other_damage: float, laser_damage: float, source: String = "") -> float:
-	var s: Dictionary = Stats.get_category("seed")
-	var pct: float = float(s.get("bloom_damage_pct", 0.5))
-	var growth: float = maxf(float(s.get("bloom_damage_mult", 1.0)),
+static func bloom_damage(seconds: float, laser_hit: bool, source: String = "") -> float:
+	"""BLOOM_DAMAGE_PER_SECOND x seconds seeded x Nourishing Nutrients x
+	Photosynthesis (if a laser hit it) - the alterations on the ability that
+	seeded it (or the old retired power-up stats)."""
+	var growth: float = maxf(float(Stats.get_stat("seed", "bloom_damage_mult")),
 		PowerAlterations.value(source, "nourishing_nutrients", 1.0))
-	var photo: float = maxf(float(s.get("laser_bloom_mult", 1.0)),
-		PowerAlterations.value(source, "photosynthesis", 1.0))
-	return pct * growth * (other_damage + laser_damage * photo)
+	var dmg := BLOOM_DAMAGE_PER_SECOND * seconds * growth
+	if laser_hit:
+		dmg *= maxf(float(Stats.get_stat("seed", "laser_bloom_mult")),
+			PowerAlterations.value(source, "photosynthesis", 1.0))
+	return dmg
 
 
 func _bloom(enemy: BaseEnemy) -> void:
 	if not enemy.has_status_effect(STATUS_NAME):
-		return   # already bloomed (timer and early trigger both fired) or died
-	var other: float = float(enemy.get_meta(META_DAMAGE, 0.0))
-	var laser: float = float(enemy.get_meta(META_LASER, 0.0))
+		return   # already bloomed or died
 	var source := source_of(enemy, STATUS_NAME)
+	var seconds := float(enemy.get_meta(META_SECONDS, DURATION))
+	var laser_hit := bool(enemy.get_meta(META_LASER, false))
 	enemy.remove_status_effect(STATUS_NAME)
 	if not enemy.is_alive:
 		return
 	var pos: Vector2 = enemy.global_position
 	spawn_bloom_visual(pos)
-	var dmg := PlayerPowerUps.whole_damage("bloom", bloom_damage(other, laser, source))
+	var dmg := PlayerPowerUps.whole_damage("bloom", bloom_damage(seconds, laser_hit, source))
 	if dmg <= 0:
 		return
 	var died: bool = enemy.take_damage(dmg, {"source": "bloom"})

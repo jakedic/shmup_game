@@ -265,5 +265,6 @@ func _fire_wall_volley() -> void:
 	var angle: float = deg_to_rad(wall_spread_angle_deg)
 	for dir in [_dir.rotated(angle), _dir, _dir.rotated(-angle)]:
 		var wall := WALL_SCENE.instantiate()
+		PollinatedStatus.tag_shot(wall, _enemy)
 		GameShell.game_root().add_child(wall)
 		wall.start(_enemy.global_position, dir)

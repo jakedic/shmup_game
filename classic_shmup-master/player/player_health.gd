@@ -24,8 +24,10 @@ const ARMOR_MIN_DAMAGE := 1
 const PlayerHoneycombs := preload("res://player/player_honeycombs.gd")
 const PlayerHoneyPowers := preload("res://player/player_honey_powers.gd")
 
-static func take_damage(player: Player, damage_amount: int = 1) -> void:
-	"""Take damage from enemies or hazards"""
+static func take_damage(player: Player, damage_amount: int = 1, from: Node = null) -> void:
+	"""Take damage from enemies or hazards. `from` = what dealt it (the enemy,
+	or its bullet/blast) - a pollinated enemy deals 25% less
+	(PollinatedStatus.weakens())."""
 	if not player.is_alive:
 		return
 	# Still blinking from the last hit - ignore.
@@ -34,6 +36,13 @@ static func take_damage(player: Player, damage_amount: int = 1) -> void:
 	# Yellow form just finished charging its shot (PlayerChargeShot).
 	if player.is_charge_invincible:
 		return
+	# Pollinated enemies (and shots they fired while pollinated) deal 25% less.
+	# Health is whole numbers, so the fraction is averaged over hits
+	# (1-damage shots: 1, 1, 1, 0...). A hit cut to 0 does nothing at all.
+	if PollinatedStatus.weakens(from):
+		damage_amount = PlayerPowerUps.whole_damage("pollinated_enemy_hit", damage_amount * PollinatedStatus.OUTGOING_DAMAGE_MULT)
+		if damage_amount <= 0:
+			return
 	# Orange honeycombs: one breaks instead and the hit does nothing.
 	if PlayerHoneycombs.try_block_hit(player):
 		return
@@ -293,7 +302,7 @@ static func handle_enemy_collision(player: Player, area: Area2D) -> void:
 		area.explode()
 
 	# Take damage
-	take_damage(player, 4.0)
+	take_damage(player, 4.0, area)
 
 static func is_invincible(player: Player) -> bool:
 	"""True while the player should take no damage from enemy ship contact -

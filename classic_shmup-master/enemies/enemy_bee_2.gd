@@ -250,6 +250,7 @@ func _fire_stinger(target: Vector2) -> void:
 	if dir == Vector2.ZERO:
 		dir = Vector2.DOWN
 	var s = STINGER_SCENE.instantiate()
+	PollinatedStatus.tag_shot(s, self)
 	GameShell.game_root().add_child(s)
 	s.start(global_position + dir * 8.0, dir)
 	s.set_speed(STINGER_SPEED)

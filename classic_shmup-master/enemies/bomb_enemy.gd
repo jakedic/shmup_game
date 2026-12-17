@@ -117,7 +117,7 @@ class BlastFx extends Node2D:
 		# bomb damage apart from other hits. shield_changed fires during
 		# take_damage(), so the tag is only needed for this one call.
 		player.set_meta("damage_source", "bomb_blast")
-		player.take_damage(player_damage)
+		player.take_damage(player_damage, self)
 		player.remove_meta("damage_source")
 
 	func _draw() -> void:

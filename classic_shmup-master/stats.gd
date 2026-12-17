@@ -261,13 +261,13 @@ var default_stats: Dictionary = {
 		"jump_pop_residue_mult": 0.0,
 		"bubble_trail_duration_mult": 0.0,
 		# Pollination (status_effects/pollinated_status.gd):
-		#   pollinated_damage_bonus - extra damage pollinated enemies take
+		#   pollinated_damage_bonus - extra damage pollinated enemies take (+25%)
 		#                             (0.5 = +50%). Weakening Dust raises it
 		#                             to 0.55 / 0.6 / 0.65.
 		#   death_residue_mult      - size of the pollen patch a pollinated
 		#                             enemy leaves when it dies. Widespread
 		#                             Powder: 1.25 / 1.5 / 1.75.
-		"pollinated_damage_bonus": 0.5,
+		"pollinated_damage_bonus": 0.25,
 		"death_residue_mult": 1.0,
 	},
 	# Larger, slow "pollen puff" fired straight from the ship when the

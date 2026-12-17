@@ -98,7 +98,7 @@ func _process(delta: float) -> void:
 	if active and not _hit_done:
 		for area in get_overlapping_areas():
 			if area.name == "Player" and area.has_method("take_damage"):
-				area.take_damage(DAMAGE)
+				area.take_damage(DAMAGE, self)
 				_hit_done = true
 				break
 

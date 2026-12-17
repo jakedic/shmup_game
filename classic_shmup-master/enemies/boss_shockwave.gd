@@ -60,7 +60,7 @@ func _check_player() -> void:
 	if PlayerHealth.is_invincible(player):
 		return
 	_hit_player = true
-	PlayerHealth.take_damage(player, damage)
+	PlayerHealth.take_damage(player, damage, self)   # tagged by its boss if pollinated
 
 
 func _draw() -> void:

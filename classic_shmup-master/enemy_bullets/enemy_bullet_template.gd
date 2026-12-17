@@ -90,7 +90,7 @@ func _on_area_entered(area):
 	if area.name == "Player":
 		# Damage the player
 		if area.has_method("take_damage"):
-			area.take_damage(damage)
+			area.take_damage(damage, self)   # self: tagged if the shooter was pollinated (PollinatedStatus.tag_shot)
 		elif area.has_method("_on_area_entered"):
 			# Fallback for original player script
 			area.shield -= damage
@@ -126,7 +126,7 @@ func _on_body_entered(body):
 	"""Handle collisions with physics bodies"""
 	if body.name == "Player":
 		if body.has_method("take_damage"):
-			body.take_damage(damage)
+			body.take_damage(damage, self)
 		elif body.has_method("_on_area_entered"):
 			body.shield -= damage
 		

@@ -65,7 +65,7 @@ var squad_controlled: bool = false
 # own StatusEffectHandler. See status_effects/status_effect_handler.gd.
 var status_effects: Dictionary = {}
 # Leftover fraction from status damage multipliers (see take_damage()),
-# shared by all enemies so the +50% evens out across a fight.
+# shared by all enemies so the +25% evens out across a fight.
 static var _susceptibility_carry: float = 0.0
 # The `context` this enemy died with (see take_damage()/die()) - e.g.
 # {"source": "bubble_pop"}. Set just before `died` is emitted, so a
@@ -314,7 +314,7 @@ func set_invincible(enabled: bool) -> void:
 func _start_invincibility_flash() -> void:
 	if is_instance_valid(_invincibility_tween):
 		_invincibility_tween.kill()
-	var home_color = modulate
+	var home_color = enemy_color   # not modulate - it may be mid hit-flash (red)
 	var half = invincible_flash_interval * 0.5
 	_invincibility_tween = create_tween()
 	_invincibility_tween.set_loops()
@@ -353,7 +353,7 @@ func take_damage(damage_amount: int = 1, context: Dictionary = {}) -> bool:
 			return false
 
 	# Status effects that make the enemy take more (or less) damage, e.g.
-	# pollinated = +50% (status_effects/pollinated_status.gd). Health is whole
+	# pollinated = +25% (status_effects/pollinated_status.gd). Health is whole
 	# numbers, so the fraction carries over between hits (average is exact:
 	# 1 damage x1.25 -> 1,1,1,2...).
 	var susceptibility := 1.0
@@ -405,17 +405,29 @@ func custom_take_damage(damage_amount: int) -> bool:
 	"""Override this for custom damage handling. Return true if enemy died."""
 	return false
 
-func flash_damage():
-	"""Visual feedback when taking damage"""
-	var original_color = modulate
-	modulate = flash_color
-	
-	# Reset color after delay
-	var timer = get_tree().create_timer(flash_duration)
-	timer.timeout.connect(_reset_color.bind(original_color))
+# Each hit's flash gets a number; only the newest flash's timer resets the
+# color. (Before 2026-12-17 each flash remembered "the color right now" and
+# went back to it - but a second hit during the flash remembered RED, so
+# fast hits left the enemy stuck red.)
+var _damage_flash_token: int = 0
 
-func _reset_color(color: Color):
-	modulate = color
+func flash_damage():
+	"""Visual feedback when taking damage: flash_color for flash_duration,
+	then always back to the enemy's own color (enemy_color)."""
+	modulate = flash_color
+	_damage_flash_token += 1
+	var token := _damage_flash_token
+	var timer = get_tree().create_timer(flash_duration)
+	timer.timeout.connect(func():
+		if is_instance_valid(self) and token == _damage_flash_token:
+			_reset_color())
+
+func _reset_color(_color: Color = enemy_color):
+	# Always the enemy's own color - unless the "can't be hurt" blink is
+	# running, which handles its own colors.
+	if is_instance_valid(_invincibility_tween):
+		return
+	modulate = enemy_color
 
 func heal(heal_amount: int):
 	"""Heal the enemy"""
@@ -680,6 +692,7 @@ func shoot_multiple():
 		
 		# Create bullet
 		var bullet = bullet_scene.instantiate()
+		PollinatedStatus.tag_shot(bullet, self)   # pollinated shooter = weaker shot
 		GameShell.game_root().add_child(bullet)
 		
 		# Set bullet properties
@@ -689,6 +702,7 @@ func shoot_multiple():
 func create_bullet() -> Node2D:
 	"""Create and configure a bullet instance"""
 	var bullet = bullet_scene.instantiate()
+	PollinatedStatus.tag_shot(bullet, self)   # pollinated shooter = weaker shot
 	
 	# Try to set bullet properties if they exist
 	if bullet.has_method("set_damage"):

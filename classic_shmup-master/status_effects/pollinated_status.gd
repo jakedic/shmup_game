@@ -9,9 +9,13 @@
 ## from.
 ##
 ## Rules (reworked 2026-12-10):
-##   - Pollinated enemies take 50% more damage from every hit (Weakening
-##     Dust: 55 / 60 / 65%) - damage_taken_mult(), applied in
+##   - Pollinated enemies take 25% more damage from every hit (Debilitating
+##     Dust: 27.5 / 30 / 32.5%) - damage_taken_mult(), applied in
 ##     BaseEnemy.take_damage().
+##   - Pollinated enemies also DEAL 25% less damage to the player
+##     (OUTGOING_DAMAGE_MULT) - bullets they fire while pollinated, their
+##     lasers, blasts and ramming. See weakens() / tag_shot() below and
+##     PlayerHealth.take_damage(). (Added 2026-12-17.)
 ##   - When a pollinated enemy dies (from anything), it leaves a small patch
 ##     of pollen residue (status_effects/pollen_residue.gd, DEATH_RESIDUE_*)
 ##     where it was - enemies passing through can get pollinated in turn.
@@ -37,9 +41,12 @@ const PowerAlterations := preload("res://player/power_alterations.gd")
 #   Pervasive Powder  - bigger death residue (on_owner_died()),
 #   Power Pollen      - timed pollination lasts longer (_duration()).
 
-# Pollinated enemies take this much damage from every hit (1.5 = +50%) -
-# the default; Weakening Dust raises it (Stats "pollen"/"pollinated_damage_bonus").
-const DAMAGE_TAKEN_MULT := 1.5
+# Pollinated enemies take this much damage from every hit (1.25 = +25%) -
+# the default; Debilitating Dust raises it (Stats "pollen"/"pollinated_damage_bonus").
+const DAMAGE_TAKEN_MULT := 1.25
+# ...and deal this much of their normal damage to the player (0.75 = -25%).
+const OUTGOING_DAMAGE_MULT := 0.75
+const SHOT_META := "pollinated_shot"   # on an enemy bullet fired while its shooter was pollinated
 # The patch of pollen a pollinated enemy leaves when it dies (smaller than
 # the normal RADIUS 26 patch).
 const DEATH_RESIDUE_RADIUS := 14.0
@@ -93,6 +100,36 @@ func _start_timer(enemy: BaseEnemy, duration: float) -> void:
 		if is_instance_valid(enemy):
 			enemy.remove_status_effect(STATUS_NAME))
 	timer.start(duration)
+
+
+# ===== Pollinated enemies deal less damage =====
+
+static func weakens(from: Node) -> bool:
+	"""True if damage coming from `from` should be cut by OUTGOING_DAMAGE_MULT:
+	an enemy bullet/blast tagged by tag_shot() (its shooter was pollinated
+	when it fired), a pollinated enemy itself (lasers, ramming), or a boss
+	with any pollinated piece (pollination_pieces() - same idea as Sticky)."""
+	if from == null or not is_instance_valid(from):
+		return false
+	if from.has_meta(SHOT_META):
+		return bool(from.get_meta(SHOT_META))
+	if from is BaseEnemy and (from as BaseEnemy).has_status_effect(STATUS_NAME):
+		return true
+	if from.has_method("pollination_pieces"):
+		for piece in from.pollination_pieces():
+			if is_instance_valid(piece) and piece is BaseEnemy and piece.has_status_effect(STATUS_NAME):
+				return true
+	return false
+
+static func tag_shot(shot: Node, shooter: Node) -> void:
+	"""Call when an enemy fires something: remembers whether the shooter was
+	pollinated right then, so the shot does less damage even if the shooter
+	dies or the pollination wears off before it lands."""
+	if is_instance_valid(shot) and weakens(shooter):
+		shot.set_meta(SHOT_META, true)
+
+static func outgoing_mult(from: Node) -> float:
+	return OUTGOING_DAMAGE_MULT if weakens(from) else 1.0
 
 
 func damage_taken_mult() -> float:

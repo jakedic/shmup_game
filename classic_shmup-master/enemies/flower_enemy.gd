@@ -268,7 +268,7 @@ func _process_firing(delta: float) -> void:
 	if _damage_cooldown <= 0.0:
 		for area in _laser_hitbox.get_overlapping_areas():
 			if area.name == "Player" and area.has_method("take_damage"):
-				area.take_damage(laser_damage)
+				area.take_damage(laser_damage, self)
 				_damage_cooldown = laser_damage_interval
 				break
 	if _state_timer <= 0.0:
