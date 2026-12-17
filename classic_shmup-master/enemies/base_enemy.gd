@@ -360,7 +360,7 @@ func take_damage(damage_amount: int = 1, context: Dictionary = {}) -> bool:
 	for status_name in status_effects.keys():
 		var handler: StatusEffectHandler = StatusEffects.get_handler(status_name)
 		if handler:
-			susceptibility *= handler.damage_taken_mult()
+			susceptibility *= handler.damage_taken_mult_for(self)
 	if susceptibility != 1.0 and damage_amount > 0:
 		var scaled: float = damage_amount * susceptibility
 		var whole := floori(scaled)
@@ -507,6 +507,13 @@ func apply_status_effect(status_name: String, data: Dictionary = {}) -> void:
 		return
 	
 	if status_effects.has(status_name):
+		# Power alterations tag statuses with the ability that made them
+		# ({"source": id} - player/power_alterations.gd). A re-hit from
+		# something untagged keeps the old source.
+		var old: Dictionary = status_effects[status_name]
+		if not data.has("source") and old.has("source"):
+			data = data.duplicate()
+			data["source"] = old["source"]
 		status_effects[status_name] = data
 		handler.on_reapply(self, data)
 	else:

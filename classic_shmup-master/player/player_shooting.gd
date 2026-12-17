@@ -23,6 +23,7 @@ static func muzzle(player: Node2D, y_offset: float = -8.0) -> Vector2:
 
 const PlayerHiveShot := preload("res://player/player_hive_shot.gd")
 const PlayerFlowerShot := preload("res://player/player_flower_shot.gd")
+const PollenPath := preload("res://player/player_pollen_trail.gd")   # Pollen Path power-up
 
 static func handle_shoot_input(player: Player, delta: float) -> void:
 	"""Check for shoot input and handle shooting"""
@@ -173,6 +174,9 @@ static func configure_bullet(bullet: Node2D) -> void:
 	"""Apply the player's current bullet stats (from Stats) to a freshly
 	spawned bullet, overriding whatever the bullet scene's script set as
 	its own hardcoded defaults."""
+	# Everything configured here is a main (primary) shot - see Bullet.is_primary_shot.
+	if "is_primary_shot" in bullet:
+		bullet.is_primary_shot = true
 	var b = Stats.get_category("bullet")
 	if b.is_empty():
 		return
@@ -200,6 +204,9 @@ static func configure_bullet(bullet: Node2D) -> void:
 	# off by default, only set by power-ups like yellow_piercing_pollen.
 	if "status_effect_name" in bullet:
 		bullet.status_effect_name = b.get("status_effect_name", "")
+	if "status_source" in bullet:
+		# Only Cross-Pollination gives the main shot a status (pollinated).
+		bullet.status_source = "yellow_piercing_pollen" if String(b.get("status_effect_name", "")) == "pollinated" else ""
 	if "status_effect_chance" in bullet:
 		bullet.status_effect_chance = b.get("status_effect_chance", 0.0)
 	if "status_effect_skip_first_hit" in bullet:
@@ -236,6 +243,9 @@ static func launch_bullet(player: Player, bullet: Node2D, spawn_pos: Vector2) ->
 	player.player_shot.emit(bullet)
 
 static func on_shoot(player: Player) -> void:
-	"""Handle visual and audio effects for shooting"""
+	"""Handle visual and audio effects for shooting. Every form's main shot
+	calls this once per shot fired (not for Sequential Shot follow-ups)."""
 	if player.has_recoil_animation:
 		PlayerVisuals.animate_recoil(player)
+	# Pollen Path (yellow): a chance to leave pollen where the ship is.
+	PollenPath.on_shot_fired(player)

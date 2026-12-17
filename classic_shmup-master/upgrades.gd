@@ -124,7 +124,7 @@ const ALL := [
 	{
 		"id": BEE_EXPANSION_1, "page": 3, "step": 1,
 		"name": "Bee Enhancement Expansion 1",
-		"description": "Unlock more yellow power-ups: Residue Refuge, Secure Splashdown, Safety Sphere, Second Wind and Severe Stinger.",
+		"description": "Unlock more yellow power-ups: Secure Splashdown, Safety Sphere and Second Wind.",
 		"max_level": 1, "cost": 5,
 		"requirements": [
 			{"stat": "transforms_yellow", "goal": 5, "text": "Transform into the bee 5 times"},
@@ -145,7 +145,7 @@ const ALL := [
 	{
 		"id": HIVE_EXPANSION_1, "page": 4, "step": 1,
 		"name": "Hive Enhancement Expansion 1",
-		"description": "Unlock more orange power-ups: Attracting Flys, Syrup Stockpile, Rupturous Reconstruction, Comb Conversion and Waxy Windup.",
+		"description": "Unlock more orange power-ups: Rupturous Reconstruction, Comb Conversion and Waxy Windup.",
 		"max_level": 1, "cost": 5,
 		"requirements": [
 			{"stat": "transforms_hive", "goal": 5, "text": "Transform into the hive 5 times"},
@@ -155,7 +155,7 @@ const ALL := [
 	{
 		"id": HIVE_EXPANSION_2, "page": 4, "step": 2,
 		"name": "Hive Enhancement Expansion 2",
-		"description": "Unlock more orange power-ups: Architectural Integrity, Flawless Fabrication and Bullet Barrier.",
+		"description": "Unlock more orange power-ups: Flawless Fabrication and Bullet Barrier.",
 		"max_level": 1, "cost": 10,
 		"requirements": [
 			{"stat": "powerups_hive", "goal": 15, "text": "Get 15 orange power-ups"},
@@ -166,7 +166,7 @@ const ALL := [
 	{
 		"id": FLOWER_EXPANSION_1, "page": 5, "step": 1,
 		"name": "Flower Enhancement Expansion 1",
-		"description": "Unlock more white power-ups: Photosynthesis, Battle Buds, Bouncing Bloom, Bubble Bloom and Speedy Synthesis.",
+		"description": "Unlock more white power-ups: Battle Buds, Bouncing Bloom and Bubble Bloom.",
 		"max_level": 1, "cost": 5,
 		"requirements": [
 			{"stat": "transforms_flower", "goal": 5, "text": "Transform into the flower 5 times"},

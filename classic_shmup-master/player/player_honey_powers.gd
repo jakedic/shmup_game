@@ -12,13 +12,15 @@ extends RefCounted
 ##                         straight up and 25 degrees to each side, like the
 ##                         hive enemy's spread.
 ##   on_enemy_died()     - called from BaseEnemy.die() for every kill:
-##                         Sticky Burst (chance to spray 8 globs) and Honey
-##                         Stockpile (sticky kills fill the honeycomb).
+##                         Sticky Surge (primary-shot kills only: chance to
+##                         spray 8 globs) and Honey Stockpile (sticky kills
+##                         fill the honeycomb - retired 2026-12-17).
 ##   grant_comb()        - give the player a honeycomb (Structural Burst,
 ##                         Waxy Reconstruction, Power Comb).
 
 const HONEY_SHOT_SCENE := preload("res://bullets/honey_wall_shot.tscn")
 const PlayerHoneycombs := preload("res://player/player_honeycombs.gd")
+const PowerAlterations := preload("res://player/power_alterations.gd")
 
 # --- Gooey Liftoff / Gooey Landing walls ---
 const JUMP_WALL_GLOBS := 5          # as wide as the hive enemy's wall
@@ -41,7 +43,7 @@ const COMB_BASE_DURATION := 20.0    # seconds, before the power-up multipliers
 
 static func spawn_honey_shot(from_pos: Vector2, dir: Vector2, globs: int, damage: int,
 		speed: float, max_range: float, sticky_mult: float, blocks_bullets: bool,
-		passes: int = 0) -> Node2D:
+		passes: int = 0, source_id: String = "") -> Node2D:
 	"""One honey shot from the player: `globs` globs wide (1 = a single
 	glob), flying along `dir`, making every enemy it hits sticky for
 	sticky_mult x the normal time. Not configured from the main shot's stats
@@ -50,6 +52,7 @@ static func spawn_honey_shot(from_pos: Vector2, dir: Vector2, globs: int, damage
 	shot.glob_count = globs
 	shot.sticky_duration_mult = sticky_mult
 	shot.blocks_enemy_bullets = blocks_bullets
+	shot.source_id = source_id   # the ability that fired it (power alterations)
 	GameShell.game_root().add_child(shot)
 	# After add_child - Bullet._ready() can reset things.
 	shot.set_damage(damage)
@@ -61,7 +64,7 @@ static func spawn_honey_shot(from_pos: Vector2, dir: Vector2, globs: int, damage
 	return shot
 
 
-static func fire_jump_walls(player: Node2D, sticky_mult: float) -> void:
+static func fire_jump_walls(player: Node2D, sticky_mult: float, source_id: String = "") -> void:
 	"""Gooey Liftoff / Gooey Landing: 3 big honey walls from the ship -
 	straight up and JUMP_WALL_SPREAD_DEG either side."""
 	if sticky_mult <= 0.0 or not is_instance_valid(player):
@@ -69,7 +72,7 @@ static func fire_jump_walls(player: Node2D, sticky_mult: float) -> void:
 	var from_pos: Vector2 = PlayerShooting.muzzle(player)
 	for angle_deg in [-JUMP_WALL_SPREAD_DEG, 0.0, JUMP_WALL_SPREAD_DEG]:
 		spawn_honey_shot(from_pos, Vector2.UP.rotated(deg_to_rad(angle_deg)), JUMP_WALL_GLOBS,
-			JUMP_WALL_DAMAGE, JUMP_WALL_SPEED, JUMP_WALL_RANGE, sticky_mult, true, JUMP_WALL_PASSES)
+			JUMP_WALL_DAMAGE, JUMP_WALL_SPEED, JUMP_WALL_RANGE, sticky_mult, true, JUMP_WALL_PASSES, source_id)
 
 
 static func on_enemy_died(enemy: Node2D) -> void:
@@ -79,32 +82,61 @@ static func on_enemy_died(enemy: Node2D) -> void:
 		return
 	var was_sticky: bool = enemy.has_method("has_status_effect") and enemy.has_status_effect(StatusEffects.STICKY)
 
-	# Sticky Burst: a chance to spray BURST_GLOB_COUNT globs in a ring.
+	# Sticky Surge: a kill by the primary shot has a chance to spray
+	# BURST_GLOB_COUNT globs in a ring. (Since 2026-12-17 only primary-shot
+	# kills count - so the globs' own kills don't chain any more.)
 	var chance: float = float(Stats.get_stat("honey", "burst_chance"))
-	if chance > 0.0 and randf() < chance:
+	var by_primary: bool = "death_context" in enemy and bool(enemy.death_context.get("primary", false))
+	if chance > 0.0 and by_primary and randf() < chance:
 		var origin: Vector2 = enemy.global_position
 		var start_angle := randf() * TAU
 		for i in BURST_GLOB_COUNT:
 			var dir := Vector2.UP.rotated(start_angle + TAU * float(i) / BURST_GLOB_COUNT)
 			# Start just outside the dying enemy so the globs don't hit it.
 			spawn_honey_shot(origin + dir * 6.0, dir, 1, BURST_GLOB_DAMAGE,
-				BURST_GLOB_SPEED, BURST_GLOB_RANGE, 1.0, false)
+				BURST_GLOB_SPEED, BURST_GLOB_RANGE, 1.0, false, 0, "hive_sticky_burst")
 
-	# Honey Stockpile: sticky kills fill the honeycomb.
-	if was_sticky and float(Stats.get_stat("honey", "stockpile_health")) > 0.0:
+	# Healthy Honey (alteration on the honey ability that made it sticky):
+	# every N of that ability's sticky kills gives a honeycomb.
+	if was_sticky:
+		var src := StatusEffectHandler.source_of(enemy, StatusEffects.STICKY)
+		var need := PowerAlterations.value(src, "healthy_honey", 0.0)
+		if need > 0.0:
+			_healthy_honey_kills[src] = int(_healthy_honey_kills.get(src, 0)) + 1
+			if _healthy_honey_kills[src] >= int(need):
+				_healthy_honey_kills[src] = 0
+				var hp := _player(enemy)
+				if hp:
+					grant_comb(hp, 1.0, src)
+
+	# Syrup Stockpile (old power-up or alteration): sticky kills fill the
+	# honeycomb - the honeycomb node checks whether that's on.
+	if was_sticky:
 		var player := _player(enemy)
 		if player:
 			PlayerHoneycombs.add_stockpile_kill(player)
 
 
-static func grant_comb(player: Node, source_mult: float) -> void:
+# Healthy Honey: sticky kills counted so far, per honey ability.
+static var _healthy_honey_kills: Dictionary = {}
+
+
+static func grant_comb(player: Node, source_mult: float, source: String = "") -> void:
 	"""Give the player a honeycomb lasting COMB_BASE_DURATION x the source
 	power-up's multiplier x Architectural Integrity's. No-op if source_mult
 	is 0 (that power-up isn't owned)."""
 	if source_mult <= 0.0 or not is_instance_valid(player) or not ("is_alive" in player and player.is_alive):
 		return
 	var mult: float = maxf(float(Stats.get_stat("honey", "comb_duration_mult")), 1.0)
-	PlayerHoneycombs.add_comb(player, COMB_BASE_DURATION * source_mult * mult)
+	# Architectural Integrity as an alteration on the ability giving this comb.
+	mult = maxf(mult, PowerAlterations.value(source, "architectural_integrity", 1.0))
+	PlayerHoneycombs.add_comb(player, COMB_BASE_DURATION * source_mult * mult, source)
+	# Healing Hive: heal a little whenever this ability gives a honeycomb.
+	var heal := PowerAlterations.value(source, "healing_hive", 0.0)
+	if heal > 0.0 and player is Player:
+		var amount := PlayerPowerUps.whole_damage("healing_hive", heal)
+		if amount > 0:
+			load("res://player/player_health.gd").heal(player, amount)
 
 
 static func _player(from: Node) -> Node2D:

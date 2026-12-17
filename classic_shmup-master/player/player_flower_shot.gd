@@ -148,6 +148,7 @@ static func _add_beam(player: Player, x_offset: float) -> void:
 	var beam = LaserBeam.new()
 	beam.setup(player, x_offset)
 	beam.inflicts_seeded = true
+	beam.is_primary_shot = true   # the flower form's laser is its main shot
 	GameShell.game_root().add_child(beam)
 	player.flower_beams.append(beam)
 

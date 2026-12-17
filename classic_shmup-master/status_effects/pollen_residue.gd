@@ -27,6 +27,10 @@ const SPECK_COUNT := 22
 var radius := RADIUS
 var duration := DURATION
 var show_outline := true   # the trail turns this off so it reads as one smear, not a chain of rings
+# The ability (power-up id) that left this patch, for power alterations
+# (player/power_alterations.gd) - e.g. Residue Refuge only counts its own
+# ability's residue. Enemies it pollinates carry it as their "source".
+var source_id := ""
 var _t := 0.0
 var _rolled := {}          # enemy instance id -> true (each enemy is checked once per patch)
 var _specks: Array = []    # [Vector2 offset, float size] for the drawing
@@ -61,7 +65,7 @@ func _process(delta: float) -> void:
 		_rolled[id] = true
 		if not enemy.has_method("apply_status_effect") or not enemy.has_method("has_status_effect"):
 			continue
-		enemy.apply_status_effect(StatusEffects.POLLINATED, {})
+		enemy.apply_status_effect(StatusEffects.POLLINATED, {"source": source_id} if source_id != "" else {})
 	queue_redraw()
 
 

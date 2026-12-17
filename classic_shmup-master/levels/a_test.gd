@@ -30,6 +30,8 @@
 #   One flower + one flower enemy 2                   - done 2026-12-13
 #   One hive + one hive enemy 2 (aimed swarm)         - done 2026-12-13
 #   Cycle: bees, hives, flowers (old + new each)      - CURRENT (2026-12-14)
+#   + start with 8 random abilities kept for the run, to try the pause
+#     menu's Abilities boxes (START_RANDOM_ABILITIES)  - CURRENT (2026-12-17)
 #
 # To go back to testing a tutorial wave, point _test_wave() at it again
 # (e.g. `await _wave_5b()`).
@@ -47,6 +49,13 @@ const SHOP_TEST := false
 const SHOP_TEST_CURRENCY := 50000
 const SHOP_SCENE := "res://levels/shop.tscn"
 
+# Abilities menu test: start with this many DIFFERENT random power-ups kept
+# for the run (as if picked at the end of earlier levels), each at level 1.
+# Any run power-ups from before are wiped first, so restarting a_test doesn't
+# stack more on. 0 = off. With Options "Limit active abilities" on, the
+# first ones fill the ability boxes and the rest start benched.
+const START_RANDOM_ABILITIES := 8
+
 
 func _ready() -> void:
 	if SHOP_TEST:
@@ -57,6 +66,35 @@ func _ready() -> void:
 	super._ready()   # TutorialLevel sets up the full wave list + challenge hooks...
 	waves = [_test_wave]   # ...then swap in just this test
 	max_waves = waves.size()
+	if START_RANDOM_ABILITIES > 0:
+		_grant_random_abilities(START_RANDOM_ABILITIES)
+
+
+## Abilities menu test (START_RANDOM_ABILITIES): wipe the run's power-ups and
+## keep `count` different random ones for the run instead. Draws from what
+## the player could normally get (same pool as the shop), topped up from
+## every power-up if that's too few.
+func _grant_random_abilities(count: int) -> void:
+	Stats.clear_run_modifiers()
+	var pool: Array = PlayerPowerUps.get_all_available_powerups()
+	pool.shuffle()
+	var extra: Array = PlayerPowerUps.get_every_powerup()
+	extra.shuffle()
+	pool.append_array(extra)
+	var picked: Array = []
+	for powerup in pool:
+		if picked.size() >= count:
+			break
+		var id := String(powerup.get("id", ""))
+		if id == "" or picked.has(id) or powerup.get("retired", false):
+			continue
+		picked.append(id)
+		PlayerPowerUps.grant_for_run(id)
+	# Past the box limit, the extras are still switched on at this point -
+	# bench them now (same as the Abilities menu does when it opens).
+	if GameOptions.is_on(GameOptions.ACTIVE_LIMIT):
+		Stats.sync_active_slots()
+	print("a_test: started with abilities ", picked)
 
 
 # Seconds between one pair leaving and the next pair appearing.

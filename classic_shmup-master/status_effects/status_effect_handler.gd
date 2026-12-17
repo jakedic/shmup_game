@@ -60,6 +60,21 @@ func damage_taken_mult() -> float:
 	return 1.0
 
 
+## Same, for a specific enemy (so it can depend on the status's data, e.g.
+## the ability that made it - Debilitating Dust). Defaults to
+## damage_taken_mult().
+func damage_taken_mult_for(_enemy: BaseEnemy) -> float:
+	return damage_taken_mult()
+
+
+## The ability (power-up id) that gave this enemy this status, or "" -
+## for power alterations (player/power_alterations.gd).
+static func source_of(enemy: BaseEnemy, status_name: String) -> String:
+	if enemy == null or not status_name in enemy.status_effects:
+		return ""
+	return String(enemy.status_effects[status_name].get("source", ""))
+
+
 ## Return true if a piercing shot that hits an enemy currently affected by
 ## this status should NOT consume a charge of its pierce budget (still
 ## deals damage, bullet just keeps going). Used by bullet_base.gd via

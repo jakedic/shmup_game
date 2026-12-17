@@ -43,12 +43,13 @@ signal powerup_levels_changed
 # Options "Keep last 3 per level" (GameOptions.LAST_3_PER_LEVEL): a new
 # pickup pushed this power-up out of the last 3 and it was taken away.
 signal level_powerup_dropped(powerup_id: String)
-# Options "8 active abilities" (GameOptions.ACTIVE_LIMIT): a power-up just
-# kept for the run made it more than GameOptions.MAX_ACTIVE switched on - the
+# Options "Limit active abilities" (GameOptions.ACTIVE_LIMIT): a power-up just
+# kept for the run made it more than GameOptions.max_active() switched on - the
 # Abilities menu should open so the player benches some (BaseLevel / shop).
 signal active_limit_exceeded
 
-const GameOptions := preload("res://game_options.gd")   # Options screen switches (saved)
+const GameOptions := preload("res://game_options.gd")
+const PowerAlterations := preload("res://player/power_alterations.gd")   # modifier-box alterations   # Options screen switches (saved)
 
 const CATEGORIES = ["player", "bullet", "bubble", "pollen", "pollen_puff", "honey", "seed"]
 
@@ -445,7 +446,7 @@ func get_run_powerup_level(powerup_id: String) -> int:
 func get_powerup_level(powerup_id: String) -> int:
 	"""The level of this power-up that's active right now: run levels plus
 	this level's pickups, capped at its max level. 0 = don't have it, or it's
-	benched (Options "8 active abilities" - see is_powerup_active()). This is
+	benched (Options "Limit active abilities" - see is_powerup_active()). This is
 	what gameplay uses; get_owned_level() ignores benching."""
 	if not is_powerup_active(powerup_id):
 		return 0
@@ -630,15 +631,28 @@ func _drop_level_powerup(powerup_id: String) -> void:
 	level_powerup_dropped.emit(powerup_id)
 
 
-# ===== Options: 8 ACTIVE ABILITIES (GameOptions.ACTIVE_LIMIT) =====
+# ===== Options: LIMIT ACTIVE ABILITIES (GameOptions.ACTIVE_LIMIT) =====
 # Power-ups kept for the run that the player has benched: still owned (and
 # still level up), but they do nothing - get_powerup_level() reports 0, so
-# no stats and no effects. At most GameOptions.MAX_ACTIVE kept power-ups are
-# switched on. Pickups made during a level aren't part of this (they're
-# always on) unless they're a level-up of a benched one - then it stays off.
+# no stats and no effects. At most GameOptions.max_active() kept power-ups
+# are switched on (set on the Options screen, "Ability boxes"). Pickups made
+# during a level aren't part of this (they're always on) unless they're a
+# level-up of a benched one - then it stays off.
 # With the option off, nothing counts as benched (the set is just ignored).
 # Cleared with clear_run_modifiers().
 var inactive_run_powerups: Dictionary = {}   # id -> true
+# Which ability sits in which box of the Abilities menu (one entry per box,
+# GameOptions.max_active() boxes, "" = empty box). The boxes are just the
+# layout - whether a power-up is on is still "not in inactive_run_powerups".
+# sync_active_slots() keeps the two in step. Cleared with clear_run_modifiers().
+var active_slots: Array = []
+# Options "Ability modifier boxes" (GameOptions.ABILITY_MODIFIERS): the
+# smaller box under each ability box (same index). A power-up in one is
+# benched as an ability of its own - it's meant to change the ability in the
+# box above it instead. THE EFFECTS AREN'T DESIGNED YET: nothing reads this
+# except the menu; when they are, use get_modifier_for(). Never holds
+# something that's also in active_slots.
+var modifier_slots: Array = []
 
 
 func is_powerup_active(powerup_id: String) -> bool:
@@ -668,11 +682,24 @@ func active_run_count() -> int:
 
 
 func is_over_active_limit() -> bool:
-	return GameOptions.is_on(GameOptions.ACTIVE_LIMIT) and active_run_count() > GameOptions.MAX_ACTIVE
+	"""More kept power-ups switched on than there are ability boxes for -
+	too many in all, or (Options "Box types") one that's on but isn't in a
+	box and has no free box of its type. The Abilities menu then has to be
+	opened so the player can choose (BaseLevel / shop check this)."""
+	if not GameOptions.is_on(GameOptions.ACTIVE_LIMIT):
+		return false
+	if active_run_count() > GameOptions.max_active():
+		return true
+	_fit_slots(active_slots)
+	for id in run_powerup_ids():
+		if not inactive_run_powerups.has(id) and not active_slots.has(id) and first_free_box_for(id) < 0:
+			return true
+	return false
 
 
 func set_powerup_active(powerup_id: String, on: bool) -> void:
-	"""Abilities menu: switch a kept power-up on or off (bench it)."""
+	"""Switch a kept power-up on or off (bench it). The Abilities menu uses
+	the box functions below instead."""
 	if on:
 		inactive_run_powerups.erase(powerup_id)
 	else:
@@ -682,28 +709,180 @@ func set_powerup_active(powerup_id: String, on: bool) -> void:
 
 
 func enforce_active_limit() -> void:
-	"""Bench the newest kept power-ups until no more than MAX_ACTIVE are on.
+	"""Bench the newest kept power-ups that don't have an ability box.
 	For places with no chance to ask (the Test menu's LAUNCH) - otherwise the
 	Abilities menu lets the player choose."""
 	if not GameOptions.is_on(GameOptions.ACTIVE_LIMIT):
 		return
-	var active: Array = []
-	for id in run_powerup_ids():
-		if not inactive_run_powerups.has(id):
-			active.append(id)
-	if active.size() <= GameOptions.MAX_ACTIVE:
-		return
-	while active.size() > GameOptions.MAX_ACTIVE:
-		inactive_run_powerups[active.pop_back()] = true
-	recompute_all()
-	powerup_levels_changed.emit()
+	# Fills the boxes in the order the power-ups were kept and benches
+	# whatever has no box left (of its type, with "Box types" on).
+	sync_active_slots()
 
 
 func _on_new_run_powerup() -> void:
 	"""A power-up was just kept for the run for the first time (it starts
-	switched on). Too many on now -> ask for the Abilities menu."""
+	switched on). Too many on now -> ask for the Abilities menu (which
+	benches it and lets the player swap it into a box). Otherwise it just
+	goes into the first empty box."""
 	if is_over_active_limit():
 		active_limit_exceeded.emit()
+	elif GameOptions.is_on(GameOptions.ACTIVE_LIMIT):
+		sync_active_slots()
+
+
+func _fit_slots(slots: Array) -> void:
+	"""One entry per box (max_active()), "" for empty, no null entries."""
+	slots.resize(GameOptions.max_active())
+	for i in slots.size():
+		if slots[i] == null:
+			slots[i] = ""
+
+
+func sync_active_slots() -> Array:
+	"""Make the Abilities menu's boxes match what's switched on:
+	  - ability boxes holding something benched or no longer owned are emptied
+	  - modifier boxes holding something no longer owned are emptied (all of
+		them, if the modifier option is off - those power-ups stay benched)
+	  - anything switched on but not in a box goes into the first empty box
+	  - if there's no empty box left, it's benched instead
+	Returns the ids that had to be benched (the menu points them out)."""
+	var owned := run_powerup_ids()
+	_fit_slots(active_slots)
+	_fit_slots(modifier_slots)
+	var types := GameOptions.slot_types()
+	for i in active_slots.size():
+		var id := String(active_slots[i])
+		if id != "" and (not owned.has(id) or inactive_run_powerups.has(id) or active_slots.find(id) != i \
+				or not PlayerPowerUps.fits_box(id, types[i])):
+			active_slots[i] = ""   # (a box that changed type sends its power-up to another box below)
+	var mods_on := GameOptions.modifiers_on()
+	for i in modifier_slots.size():
+		var id := String(modifier_slots[i])
+		if id == "":
+			continue
+		if not mods_on or not owned.has(id) or active_slots.has(id) or modifier_slots.find(id) != i:
+			modifier_slots[i] = ""
+		else:
+			inactive_run_powerups[id] = true   # a modifier is never on as an ability
+	var benched: Array = []
+	for id in owned:
+		if inactive_run_powerups.has(id) or active_slots.has(id):
+			continue
+		var empty := first_free_box_for(id)
+		if empty >= 0:
+			active_slots[empty] = id
+		else:
+			inactive_run_powerups[id] = true
+			benched.append(id)
+	if not benched.is_empty():
+		recompute_all()
+		powerup_levels_changed.emit()
+	return benched
+
+
+func first_free_box_for(powerup_id: String) -> int:
+	"""First empty ability box this power-up fits (Options "Box types"), or -1."""
+	var types := GameOptions.slot_types()
+	for i in mini(active_slots.size(), types.size()):
+		if String(active_slots[i]) == "" and PlayerPowerUps.fits_box(powerup_id, types[i]):
+			return i
+	return -1
+
+
+func slot_type(slot: int) -> String:
+	"""The category ability box `slot` takes ("" = anything)."""
+	var types := GameOptions.slot_types()
+	return String(types[slot]) if slot >= 0 and slot < types.size() else ""
+
+
+func place_in_slot(slot: int, powerup_id: String) -> void:
+	"""Abilities menu: put a kept power-up into ability box `slot` and switch
+	it on. Whatever was in that box is benched - unless the power-up came
+	from another box (ability or modifier), then the two swap boxes."""
+	sync_active_slots()
+	if slot < 0 or slot >= active_slots.size():
+		return
+	var old := String(active_slots[slot])
+	if old == powerup_id or not PlayerPowerUps.fits_box(powerup_id, slot_type(slot)):
+		return
+	var from_main := active_slots.find(powerup_id)
+	var from_mod := modifier_slots.find(powerup_id)
+	active_slots[slot] = powerup_id
+	inactive_run_powerups.erase(powerup_id)
+	if from_main >= 0:
+		if old == "" or PlayerPowerUps.fits_box(old, slot_type(from_main)):
+			active_slots[from_main] = old   # swap ("" if the box was empty)
+		else:
+			active_slots[from_main] = ""    # the old one doesn't fit that box - benched
+			inactive_run_powerups[old] = true
+	elif from_mod >= 0:
+		modifier_slots[from_mod] = old  # old one becomes that box's modifier
+		if old != "":
+			inactive_run_powerups[old] = true
+	elif old != "":
+		inactive_run_powerups[old] = true
+	recompute_all()
+	powerup_levels_changed.emit()
+
+
+func place_in_modifier(slot: int, powerup_id: String) -> void:
+	"""Abilities menu: put a kept power-up into the modifier box under
+	ability box `slot`. It's benched as an ability of its own. If it came
+	from another box, the two swap (an ability swapped into a box above
+	gets switched on)."""
+	sync_active_slots()
+	if slot < 0 or slot >= modifier_slots.size():
+		return
+	var old := String(modifier_slots[slot])
+	if old == powerup_id:
+		return
+	var from_main := active_slots.find(powerup_id)
+	var from_mod := modifier_slots.find(powerup_id)
+	modifier_slots[slot] = powerup_id
+	inactive_run_powerups[powerup_id] = true
+	if from_mod >= 0:
+		modifier_slots[from_mod] = old
+	elif from_main >= 0:
+		if old != "" and PlayerPowerUps.fits_box(old, slot_type(from_main)):
+			active_slots[from_main] = old   # the old modifier moves up and switches on
+			inactive_run_powerups.erase(old)
+		else:
+			active_slots[from_main] = ""    # (an old modifier that doesn't fit stays benched)
+	recompute_all()
+	powerup_levels_changed.emit()
+
+
+func clear_slot(slot: int) -> void:
+	"""Abilities menu: empty ability box `slot`, benching what was in it."""
+	if slot < 0 or slot >= active_slots.size():
+		return
+	var old := String(active_slots[slot])
+	active_slots[slot] = ""
+	if old != "":
+		inactive_run_powerups[old] = true
+		recompute_all()
+		powerup_levels_changed.emit()
+
+
+func clear_modifier(slot: int) -> void:
+	"""Abilities menu: empty the modifier box under ability box `slot` (what
+	was in it just stays benched)."""
+	if slot >= 0 and slot < modifier_slots.size():
+		modifier_slots[slot] = ""
+		recompute_all()   # its alteration (e.g. Additional Power) is gone
+		powerup_levels_changed.emit()
+
+
+func get_modifier_for(powerup_id: String) -> String:
+	"""The power-up in the modifier box under this ability's box, or "".
+	Its color and level pick the ability's power alteration
+	(player/power_alterations.gd)."""
+	if not GameOptions.modifiers_on():
+		return ""
+	var i := active_slots.find(powerup_id)
+	if i < 0 or i >= modifier_slots.size() or modifier_slots[i] == null:
+		return ""
+	return String(modifier_slots[i])
 
 
 func _apply_leveled_powerups(category: String, result: Dictionary) -> void:
@@ -713,7 +892,14 @@ func _apply_leveled_powerups(category: String, result: Dictionary) -> void:
 	for id in leveled_level_levels:
 		ids[id] = true
 	for id in ids:
-		var level_stats: Dictionary = PlayerPowerUps.get_level_stats(id, get_powerup_level(id))
+		var lv := get_powerup_level(id)
+		# Additional Power (power alteration on a "stat" ability): acts as
+		# level 4 / 5 / 6 - see player/power_alterations.gd.
+		if lv > 0:
+			var extra := PowerAlterations.level(String(id), "additional_power")
+			if extra > 0:
+				lv = PlayerPowerUps.get_max_level_for_id(String(id)) + extra
+		var level_stats: Dictionary = PlayerPowerUps.get_level_stats(id, lv)
 		var mods: Dictionary = level_stats.get(category, {})
 		for key in mods:
 			_apply_mod(result, key, mods[key])
@@ -765,7 +951,7 @@ func recompute_all():
 func recompute(category: String):
 	var result: Dictionary = default_stats[category].duplicate()
 	_recompute_factors = {}
-	# get_owned_level: benching Fabrication (Options "8 active abilities")
+	# get_owned_level: benching Fabrication (Options "Limit active abilities")
 	# shouldn't make it re-count when it's switched back on.
 	if fabrication_powerup_count >= 0 and get_owned_level("hive_fabrication") <= 0:
 		fabrication_powerup_count = -1
@@ -882,6 +1068,8 @@ func clear_run_modifiers():
 	run_modifiers.clear()
 	chosen_run_powerups.clear()
 	inactive_run_powerups.clear()
+	active_slots.clear()
+	modifier_slots.clear()
 	var had_leveled := not leveled_run_levels.is_empty()
 	leveled_run_levels.clear()
 	if had_leveled:

@@ -30,6 +30,7 @@
 extends Node2D
 class_name PlayerLaserBeam
 
+const PowerAlterations := preload("res://player/power_alterations.gd")
 const LASER_TEXTURE := preload("res://Art assets/Player assets and transformations/Flower_Lazer.png")
 const CHARGE_TEXTURE := preload("res://Art assets/Player assets and transformations/Flower_Charge.png")
 # Same slices of the art as the flower enemy (see flower_enemy.gd).
@@ -51,6 +52,12 @@ var damage_interval: float = 0.1
 var damage_per_tick: float = -1.0   # < 0 = use the main shot's damage stat
 var damage_key: String = "flower_laser"
 var inflicts_seeded: bool = false
+var is_primary_shot: bool = false
+# The ability that fired this laser (Blossoming Beam, bloom flowers), for
+# power alterations (player/power_alterations.gd): Booming Beam (more damage)
+# and Beneficial Beam (chance to seed each enemy it hits).
+var source_id: String = ""
+var _seed_rolled := {}   # enemy instance id -> true (Beneficial Beam rolls once per enemy per laser)   # the flower form's own laser (its main shot) - see Bullet.is_primary_shot
 var _use_muzzle: bool = true        # false = follow `player`'s own position, not the ship's muzzle
 
 var _stage: LaserStage = LaserStage.AIMING
@@ -187,12 +194,22 @@ func _hit_target() -> void:
 	var per_hit := damage_per_tick
 	if per_hit < 0.0:
 		per_hit = float(Stats.get_category("bullet").get("damage", 1))
+	if source_id != "":
+		per_hit *= PowerAlterations.value(source_id, "booming_beam", 1.0)   # Booming Beam
+		# Beneficial Beam: one roll per enemy this laser hits.
+		var tid := _target.get_instance_id()
+		if not _seed_rolled.has(tid):
+			_seed_rolled[tid] = true
+			var chance := PowerAlterations.value(source_id, "beneficial_beam", 0.0)
+			if chance > 0.0 and randf() < chance and _target.has_method("apply_status_effect") \
+					and not _target.has_status_effect(StatusEffects.SEEDED):
+				_target.apply_status_effect(StatusEffects.SEEDED, {"source": source_id})
 	# Seed first, so this hit already counts toward the bloom.
 	if inflicts_seeded and _target.has_method("apply_status_effect"):
 		_target.apply_status_effect(StatusEffects.SEEDED, {})
 	var dmg := PlayerPowerUps.whole_damage(damage_key, per_hit)
 	if dmg > 0:
-		_target.take_damage(dmg, {"source": "bullet", "laser": true})
+		_target.take_damage(dmg, {"source": "bullet", "laser": true, "primary": is_primary_shot})
 
 
 func _draw() -> void:

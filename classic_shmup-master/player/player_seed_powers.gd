@@ -11,9 +11,9 @@ extends RefCounted
 ##                       and Secondary Shot: Flower Laser.
 ##   spawn_flowers()   - 1, 2 or 3 laser-firing bloom flowers
 ##                       (bullets/bloom_flower.gd) in a row / triangle.
-##   on_enemy_died()   - BaseEnemy.die(): Rebirth Budding.
+##   on_enemy_died()   - BaseEnemy.die(): Battle Buds (primary-shot kills).
 ##   on_jump_start()   - PlayerMovement.start_dash(): Jumping Bloom.
-##   on_bubble_bounce()- Bubble._bounce_off_player(): Bubble Bloom.
+##   on_bubble_bounce()- Bubble._bounce_off_player(): Bubble Bloom (1s cooldown).
 ##   seed_enemies_in_radius() - seeds every enemy within a radius.
 ##   heal_after_level()- BaseLevel.change_levels(): Meticulous Mending.
 ##
@@ -23,6 +23,7 @@ extends RefCounted
 
 const BloomFlower := preload("res://bullets/bloom_flower.gd")
 const LaserBeam := preload("res://bullets/player_laser_beam.gd")
+const PowerAlterations := preload("res://player/power_alterations.gd")
 
 # --- Spreading Roots / Seed Dispersal ---
 # Base seeding radius = the normal jump shockwave size (Stats default
@@ -33,7 +34,9 @@ const AURA_META := "seed_aura"
 
 # --- Rebirth Budding / Jumping Bloom / Bubble Bloom flower groups ---
 const FLOWER_SPACING := 9.0     # px between flowers in a group
-const REBIRTH_CHANCE := 0.5     # Rebirth Budding: chance a kill leaves flowers
+const REBIRTH_CHANCE := 0.5     # Battle Buds: chance a primary-shot kill leaves flowers
+const BUBBLE_BLOOM_COOLDOWN_MSEC := 1000   # Bubble Bloom: at most one set of flowers per second
+static var _last_bubble_bloom_msec: int = -BUBBLE_BLOOM_COOLDOWN_MSEC
 
 # --- Secondary Shot: Flower Laser ---
 const SECONDARY_X_OFFSET := -10.0      # px left of the main shot
@@ -63,14 +66,15 @@ static func _update_roots(player: Player) -> void:
 		_hide_aura(player)
 		return
 	var radius := SEED_RADIUS_BASE * mult
-	var any_in_range := seed_enemies_in_radius(player, player.global_position, radius) > 0
+	var source := "white_seed_dispersal" if player.is_dashing else "white_spreading_roots"
+	var any_in_range := seed_enemies_in_radius(player, player.global_position, radius, source) > 0
 	var aura := _get_aura(player)
 	aura.global_position = player.global_position
 	aura.radius = radius
 	aura.visible = any_in_range
 
 
-static func seed_enemies_in_radius(from: Node, center: Vector2, radius: float) -> int:
+static func seed_enemies_in_radius(from: Node, center: Vector2, radius: float, source: String = "") -> int:
 	"""Seeds every living enemy whose center is within `radius` of `center`
 	(already-seeded ones are left alone). Returns how many were in range."""
 	var count := 0
@@ -83,7 +87,7 @@ static func seed_enemies_in_radius(from: Node, center: Vector2, radius: float) -
 			continue
 		count += 1
 		if enemy.has_method("apply_status_effect") and not enemy.has_status_effect(StatusEffects.SEEDED):
-			enemy.apply_status_effect(StatusEffects.SEEDED, {})
+			enemy.apply_status_effect(StatusEffects.SEEDED, {"source": source} if source != "" else {})
 	return count
 
 
@@ -145,6 +149,7 @@ static func _update_secondary_laser(player: Player, delta: float) -> void:
 				beam.setup(player, SECONDARY_X_OFFSET)
 				beam.damage_per_tick = SECONDARY_DAMAGE
 				beam.damage_key = "secondary_flower_laser"
+				beam.source_id = "white_flower_laser"   # power alterations
 				GameShell.game_root().add_child(beam)
 				state = {"beam": beam, "stage": "charging", "t": 0.0}
 		"charging":
@@ -153,9 +158,11 @@ static func _update_secondary_laser(player: Player, delta: float) -> void:
 				if beam:
 					beam.queue_free()
 				state = {"beam": null, "stage": "idle", "t": 0.0}
-			elif float(state.t) >= SECONDARY_CHARGE_TIME * _charge_mult():
+			elif float(state.t) >= SECONDARY_CHARGE_TIME * minf(_charge_mult(),
+					PowerAlterations.value("white_flower_laser", "speedy_synthesis", 1.0)):   # Speedy Synthesis alteration
 				if beam:
-					beam.fire(SECONDARY_LASER_TIME * mult, SECONDARY_DAMAGE_INTERVAL)
+					beam.fire(SECONDARY_LASER_TIME * mult * PowerAlterations.value("white_flower_laser", "long_lasting_laser", 1.0),
+						SECONDARY_DAMAGE_INTERVAL)
 				state = {"beam": beam, "stage": "firing", "t": 0.0}
 		"firing":
 			if beam == null:   # the beam removes itself when its time is up
@@ -173,9 +180,10 @@ static func _charge_mult() -> float:
 
 # ===== Bloom flowers (Rebirth Budding, Jumping Bloom, Bubble Bloom) =====
 
-static func spawn_flowers(center: Vector2, count: int) -> void:
+static func spawn_flowers(center: Vector2, count: int, source: String = "") -> void:
 	"""1 flower at center, 2 side by side, or 3 in a triangle (one on top,
-	two below)."""
+	two below). `source` = the ability making them (power alterations -
+	Speedy Synthesis)."""
 	if count <= 0:
 		return
 	var offsets: Array = [Vector2.ZERO]
@@ -187,30 +195,42 @@ static func spawn_flowers(center: Vector2, count: int) -> void:
 			Vector2(FLOWER_SPACING * 0.5, FLOWER_SPACING * 0.4)]
 	for offset in offsets:
 		var f: Node2D = BloomFlower.new()
+		f.source_id = source
 		GameShell.game_root().add_child(f)
 		f.global_position = center + offset
 
 
 static func on_enemy_died(enemy: Node2D) -> void:
-	"""Rebirth Budding: a dying enemy has a REBIRTH_CHANCE (50%) chance to
-	leave laser flowers behind."""
+	"""Battle Buds (white_rebirth_budding): an enemy killed by the PRIMARY
+	shot has a REBIRTH_CHANCE (50%) chance to leave laser flowers behind.
+	(Since 2026-12-17 - other kills, including the flowers' own lasers,
+	don't count, so the flowers no longer chain.)"""
 	var n: int = int(Stats.get_stat("seed", "rebirth_flowers"))
-	if n > 0 and is_instance_valid(enemy) and enemy.is_inside_tree() and randf() < REBIRTH_CHANCE:
-		spawn_flowers(enemy.global_position, n)
+	if n <= 0 or not is_instance_valid(enemy) or not enemy.is_inside_tree():
+		return
+	var by_primary: bool = "death_context" in enemy and bool(enemy.death_context.get("primary", false))
+	if by_primary and randf() < REBIRTH_CHANCE:
+		spawn_flowers(enemy.global_position, n, "white_rebirth_budding")
 
 
 static func on_jump_start(player: Node2D) -> void:
 	"""Jumping Bloom: jumping leaves laser flowers where you took off."""
 	var n: int = int(Stats.get_stat("seed", "jump_flowers"))
 	if n > 0 and is_instance_valid(player):
-		spawn_flowers(player.global_position, n)
+		spawn_flowers(player.global_position, n, "white_jumping_bloom")
 
 
 static func on_bubble_bounce(pos: Vector2) -> void:
-	"""Bubble Bloom: a bubble bouncing off the ship leaves laser flowers."""
+	"""Bubble Bloom: a bubble bouncing off the ship leaves laser flowers - at
+	most once every BUBBLE_BLOOM_COOLDOWN_MSEC (1s)."""
 	var n: int = int(Stats.get_stat("seed", "bubble_flowers"))
-	if n > 0:
-		spawn_flowers(pos, n)
+	if n <= 0:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_bubble_bloom_msec < BUBBLE_BLOOM_COOLDOWN_MSEC:
+		return
+	_last_bubble_bloom_msec = now
+	spawn_flowers(pos, n, "white_bubble_bloom")
 
 
 # ===== Meticulous Mending =====

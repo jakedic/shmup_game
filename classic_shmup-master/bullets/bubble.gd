@@ -1,5 +1,6 @@
 extends Bullet
 class_name Bubble
+const SAFETY_SPHERE_COOLDOWN := 1.5   # Safety Sphere: seconds between stinger modes from bubble bounces
 const TestOptions := preload("res://test_options.gd")   # Test menu switches (see test_options.gd)
 const HONEY_POWERS := preload("res://player/player_honey_powers.gd")   # orange power-ups (Structural Burst honeycombs)
 const SEED_POWERS := preload("res://player/player_seed_powers.gd")   # white power-ups (Germination Blast, Seed Carrier, Bubble Bloom)
@@ -353,7 +354,7 @@ func _update_seed_carrier() -> void:
 		if enemy.has_status_effect(StatusEffects.SEEDED):
 			continue
 		if _blast_reaches(enemy, radius):
-			enemy.apply_status_effect(StatusEffects.SEEDED, {})
+			enemy.apply_status_effect(StatusEffects.SEEDED, {"source": "white_seed_carrier"})
 
 func _bubble_radius() -> float:
 	"""The bubble's own radius on screen, from its collision circle."""
@@ -539,8 +540,12 @@ func _bounce_off_player(player: Node2D) -> void:
 	bounced_off_player.emit(player_bounces)
 
 	# Bubble Guard power-up: invulnerable for a bit after each paddle-bounce.
-	if player is Player:
-		PlayerHealth.grant_intangible(player, float(Stats.get_stat("player", "bubble_bounce_invincibility")))
+	# Safety Sphere (stinger mode) - at most once every SAFETY_SPHERE_COOLDOWN.
+	if player is Player and float(Stats.get_stat("player", "bubble_bounce_invincibility")) > 0.0:
+		var now_s := Time.get_ticks_msec() / 1000.0
+		if now_s - float(player.get_meta("safety_sphere_last", -99.0)) >= SAFETY_SPHERE_COOLDOWN:
+			player.set_meta("safety_sphere_last", now_s)
+			PlayerHealth.grant_intangible(player, float(Stats.get_stat("player", "bubble_bounce_invincibility")), "yellow_bubble_guard")
 
 	# Bubble Bloom (white): laser flowers where the bubble bounced off you.
 	SEED_POWERS.on_bubble_bounce(global_position)
@@ -811,7 +816,7 @@ func create_pop_damage(damage_source: String = "bubble_pop"):
 	if damage_source == "bubble_jump_pop":
 		var comb_player = get_tree().get_first_node_in_group("player")
 		if comb_player is Node2D:
-			HONEY_POWERS.grant_comb(comb_player, float(Stats.get_stat("honey", "burst_comb_mult")))
+			HONEY_POWERS.grant_comb(comb_player, float(Stats.get_stat("honey", "burst_comb_mult")), "hive_structural_burst")
 
 	# Germination Blast (white): jumping on a bubble seeds every enemy within
 	# the pop radius x the power-up's multiplier BEFORE the blast lands, so
@@ -823,7 +828,7 @@ func create_pop_damage(damage_source: String = "bubble_pop"):
 				if is_instance_valid(enemy) and enemy.has_method("apply_status_effect") \
 						and _blast_reaches(enemy, explosion_radius * germ) \
 						and not enemy.has_status_effect(StatusEffects.SEEDED):
-					enemy.apply_status_effect(StatusEffects.SEEDED, {})
+					enemy.apply_status_effect(StatusEffects.SEEDED, {"source": "white_germination_blast"})
 
 	# Spore Burst power-up: jumping on a bubble leaves pollen residue over the
 	# whole blast area (Stats "pollen"/"jump_pop_residue_mult" = how long it
@@ -834,6 +839,7 @@ func create_pop_damage(damage_source: String = "bubble_pop"):
 			var patch: Node2D = POLLEN_RESIDUE_SCRIPT.new()
 			patch.radius = explosion_radius
 			patch.duration = patch.DURATION * residue_mult
+			patch.source_id = "yellow_pollen_pop"   # for power alterations
 			GameShell.game_root().add_child(patch)
 			patch.global_position = global_position
 		
@@ -1091,7 +1097,7 @@ func _on_area_entered(area: Area2D):
 		# Adhesive Bubble (orange): touching an enemy makes it sticky.
 		var adhesive: float = float(Stats.get_stat("honey", "bubble_sticky_mult"))
 		if adhesive > 0.0 and area.has_method("apply_status_effect"):
-			area.apply_status_effect(StatusEffects.STICKY, {"duration_mult": adhesive})
+			area.apply_status_effect(StatusEffects.STICKY, {"duration_mult": adhesive, "source": "hive_adhesive_bubble"})
 		if is_shockwave_charged and area.has_method("take_damage"):
 			# Charged damage comes from Stats (gray Energized Bubble power-up);
 			# fractional values are averaged over hits.
@@ -1318,6 +1324,7 @@ func _update_pollen_wake() -> void:
 	patch.radius = POLLEN_WAKE_RADIUS
 	patch.duration = POLLEN_WAKE_BASE_DURATION * mult
 	patch.show_outline = false
+	patch.source_id = "yellow_pollen_wake"   # for power alterations
 	GameShell.game_root().add_child(patch)
 	patch.global_position = global_position
 

@@ -24,6 +24,13 @@ extends Node2D
 ## player's own scale doesn't shrink it). Use the static helpers - they
 ## take the player.
 
+## Power alterations (player/power_alterations.gd) on the comb ability that
+## made a honeycomb (each comb remembers its "source"): Architectural
+## Integrity makes that ability's combs last longer and, while any ability
+## has it, lets you hold one more; Syrup Stockpile makes sticky kills fill
+## honey while you hold one of that ability's combs.
+
+const PowerAlterations := preload("res://player/power_alterations.gd")
 const NODE_NAME := "Honeycombs"
 const MAX_COMBS := 3
 const STOCKPILE_KILLS := 5
@@ -39,7 +46,7 @@ const BLINK_TIME := 3.0          # seconds - blinks before running out
 const BLINK_INTERVAL := 0.12
 const HIT_SAFE_TIME := 0.5       # untouchable this long after a honeycomb takes a hit
 
-var combs: Array = []            # each: {"time_left": float}
+var combs: Array = []            # each: {"time_left": float, "source": power-up id or ""}
 var stockpile: int = 0           # sticky kills stored so far (Honey Stockpile)
 var _angle := 0.0
 var _t := 0.0
@@ -56,9 +63,9 @@ static func get_for(player: Node2D, create: bool = true):
 	return node
 
 
-static func add_comb(player: Node2D, duration: float) -> void:
+static func add_comb(player: Node2D, duration: float, source: String = "") -> void:
 	var node = get_for(player)
-	node.add(duration)
+	node.add(duration, source)
 
 
 static func try_block_hit(player: Node2D) -> bool:
@@ -73,8 +80,24 @@ static func add_stockpile_kill(player: Node2D) -> void:
 		node.stockpile_kill()
 
 
+static func damage_reduction(player: Node2D) -> float:
+	"""Cloaking Comb (alteration): share of damage taken off - its value for
+	each honeycomb held whose ability has it."""
+	var node = get_for(player, false)
+	if node == null:
+		return 0.0
+	var total := 0.0
+	for c in node.combs:
+		total += PowerAlterations.value(String(c.get("source", "")), "cloaking_comb", 0.0)
+	return total
+
+
 static func max_combs() -> int:
-	return MAX_COMBS + int(Stats.get_stat("honey", "comb_extra_capacity"))
+	var extra := int(Stats.get_stat("honey", "comb_extra_capacity"))
+	# Architectural Integrity as an alteration: +1 while any ability has it.
+	if extra <= 0 and PowerAlterations.any_ability_has("architectural_integrity") > 0.0:
+		extra = 1
+	return MAX_COMBS + extra
 
 
 func _ready() -> void:
@@ -84,7 +107,7 @@ func _ready() -> void:
 	z_index = 11   # just above the player (Player.PLAYER_Z_INDEX)
 
 
-func add(duration: float) -> void:
+func add(duration: float, source: String = "") -> void:
 	if duration <= 0.0:
 		return
 	if combs.size() >= max_combs():
@@ -96,7 +119,7 @@ func add(duration: float) -> void:
 		if combs[weakest]["time_left"] >= duration:
 			return
 		combs.remove_at(weakest)
-	combs.append({"time_left": duration})
+	combs.append({"time_left": duration, "source": source})
 
 
 func block_hit() -> bool:
@@ -117,14 +140,26 @@ func block_hit() -> bool:
 	return true
 
 
-func stockpile_kill() -> void:
+func _stockpile_health() -> float:
+	"""Max health a full stockpile gives right now: the old power-up (any
+	honeycomb counts), or Syrup Stockpile on the ability behind a honeycomb
+	you're holding. 0 = no honey is being stored."""
 	if combs.is_empty():
-		return   # honey can only be stored while holding a honeycomb
+		return 0.0
+	var health: float = float(Stats.get_stat("honey", "stockpile_health"))
+	for c in combs:
+		health = maxf(health, PowerAlterations.value(String(c.get("source", "")), "syrup_stockpile", 0.0))
+	return health
+
+
+func stockpile_kill() -> void:
+	var health := _stockpile_health()
+	if health <= 0.0:
+		return   # honey can only be stored while holding a (qualifying) honeycomb
 	stockpile += 1
 	if stockpile < STOCKPILE_KILLS:
 		return
 	stockpile = 0
-	var health: float = float(Stats.get_stat("honey", "stockpile_health"))
 	if health > 0.0:
 		# Flat max health for the rest of the run - player.gd
 		# _sync_max_health() adds it straight onto current health too.

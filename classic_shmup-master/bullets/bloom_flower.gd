@@ -13,6 +13,7 @@
 extends Node2D
 
 const LaserBeam := preload("res://bullets/player_laser_beam.gd")
+const PowerAlterations := preload("res://player/power_alterations.gd")
 const FLOWER_TEXTURE := preload("res://Art assets/Player assets and transformations/Flower.png")
 const FLOWER_REGION := Rect2(1010, 627, 807, 805)   # same crop as the flower enemy
 
@@ -34,6 +35,10 @@ var _charge_time := CHARGE_TIME
 var _spin_dir := 1.0
 var _sprite: Sprite2D
 var _beam   # bullets/player_laser_beam.gd (untyped so its own methods can be called)
+# The ability that made this flower (Battle Buds / Bouncing Bloom / Bubble
+# Bloom), set before it's added - its Speedy Synthesis alteration speeds the charge.
+var source_id := ""
+var _laser_time := LASER_TIME
 
 
 func _ready() -> void:
@@ -51,11 +56,14 @@ func _ready() -> void:
 
 	var charge_mult = Stats.get_stat("seed", "laser_charge_mult")
 	_charge_time = CHARGE_TIME * clampf(float(charge_mult) if charge_mult != null else 1.0, 0.1, 1.0)
+	_charge_time = minf(_charge_time, CHARGE_TIME * PowerAlterations.value(source_id, "speedy_synthesis", 1.0))
 
 	_beam = LaserBeam.new()
 	_beam.setup_on(self, 0.0)
 	_beam.damage_per_tick = DAMAGE_PER_HIT
 	_beam.damage_key = "bloom_flower_laser"
+	_beam.source_id = source_id
+	_laser_time = LASER_TIME * PowerAlterations.value(source_id, "long_lasting_laser", 1.0)   # Long Lasting Laser
 	GameShell.game_root().add_child.call_deferred(_beam)
 
 
@@ -69,10 +77,10 @@ func _process(delta: float) -> void:
 				_t = 0.0
 				_stage = BloomStage.FIRING
 				if is_instance_valid(_beam):
-					_beam.fire(LASER_TIME, DAMAGE_INTERVAL)
+					_beam.fire(_laser_time, DAMAGE_INTERVAL)
 		BloomStage.FIRING:
 			_sprite.rotation += deg_to_rad(CHARGE_SPIN_DEG) * _spin_dir * delta
-			if _t >= LASER_TIME:
+			if _t >= _laser_time:
 				_t = 0.0
 				_stage = BloomStage.VANISHING
 				var tw := create_tween()

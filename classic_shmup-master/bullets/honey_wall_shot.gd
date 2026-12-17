@@ -39,6 +39,9 @@ var _blocks_used := 0
 var glob_count: int = 2
 var sticky_duration_mult: float = 1.0
 var blocks_enemy_bullets: bool = true
+# The ability (power-up id) that fired this shot, for power alterations
+# (player/power_alterations.gd) - added as the sticky's "source".
+var source_id: String = ""
 
 
 func custom_ready():
@@ -53,7 +56,10 @@ func _maybe_inflict_status_effect(target) -> void:
 	# make it sticky.
 	super(target)
 	if target.has_method("apply_status_effect"):
-		target.apply_status_effect(StatusEffects.STICKY, {"duration_mult": sticky_duration_mult})
+		var data := {"duration_mult": sticky_duration_mult}
+		if source_id != "":
+			data["source"] = source_id
+		target.apply_status_effect(StatusEffects.STICKY, data)
 
 
 func handle_enemy_bullet_collision(area: Area2D):

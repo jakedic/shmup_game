@@ -168,8 +168,8 @@ var _message_t := 999.0
 
 var _opened_msec := Time.get_ticks_msec()   # see MenuKeys.too_soon()
 
-# Options "8 active abilities": buying a new power-up that makes it more than
-# 8 switched on opens the Abilities menu (active_abilities_menu.gd) once any
+# Options "Limit active abilities": buying a new power-up that makes it more
+# than the limit switched on opens the Abilities menu (active_abilities_menu.gd) once any
 # result popup / picker is closed - see _process().
 var _abilities_menu: Control
 var _abilities_pending := false

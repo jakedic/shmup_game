@@ -70,7 +70,8 @@ static func _spawn_one(player: Player, spawn_pos: Vector2, p: Dictionary) -> voi
 	if "status_effect_chance" in bullet:
 		bullet.status_effect_chance = 1.0
 	if "status_effect_data" in bullet:
-		bullet.status_effect_data = {"duration": float(p.get("pollination_duration", 4.0))}
+		# "source" = this ability, for power alterations (player/power_alterations.gd).
+		bullet.status_effect_data = {"duration": float(p.get("pollination_duration", 4.0)), "source": "yellow_pollen_shot"}
 
 	if bullet.has_method("start"):
 		bullet.start(spawn_pos, Vector2.UP)

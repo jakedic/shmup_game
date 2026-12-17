@@ -37,5 +37,5 @@ static func _fire(player: Player, sticky_mult: float) -> void:
 		# does 1 damage (see PlayerPowerUps.whole_damage()).
 		var dmg := PlayerPowerUps.whole_damage("honey_shot", float(h.get("shot_damage", 0.25)))
 		var shot := PlayerHoneyPowers.spawn_honey_shot(from_pos, Vector2.UP.rotated(deg_to_rad(angle_deg)), 1,
-			dmg, float(h.get("shot_speed", 150.0)), float(h.get("shot_range", 150.0)), sticky_mult, false)
+			dmg, float(h.get("shot_speed", 150.0)), float(h.get("shot_range", 150.0)), sticky_mult, false, 0, "hive_honey_shot")
 		player.player_shot.emit(shot)

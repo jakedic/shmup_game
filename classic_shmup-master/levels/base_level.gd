@@ -1166,7 +1166,7 @@ func _on_run_powerup_chosen(powerup: Dictionary) -> void:
 	# level's new_game() (the shop and overworld would otherwise still show
 	# and apply them).
 	Stats.clear_level_modifiers()
-	# Options "8 active abilities": the pick made it more than 8 switched on
+	# Options "Limit active abilities": the pick made it more than the limit on
 	# - the Abilities menu comes up (still paused) and the level ends once
 	# it's closed (_on_abilities_menu_closed()).
 	if Stats.is_over_active_limit():
@@ -1462,7 +1462,7 @@ func _on_test_powerups_given(picks: Array) -> void:
 		is_paused = true
 		pause_menu.show()
 
-# ===== Options "8 active abilities" (GameOptions.ACTIVE_LIMIT) =====
+# ===== Options "Limit active abilities" (GameOptions.ACTIVE_LIMIT) =====
 # The Abilities menu (active_abilities_menu.gd) picks which kept power-ups
 # are switched on. With the option on, the pause menu gets an "Abilities"
 # button, and the menu opens by itself after the end-of-level pick if that

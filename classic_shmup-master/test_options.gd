@@ -45,6 +45,7 @@ static var launched_from_test_menu := false
 # Defaults (changed 2026-11-09): shot = powers up + bullet passes through;
 # jump = pops + explodes (no longer regains its power); bounces off enemies;
 # speed 6. (2026-12-09: bounces off the bottom + pops after 10 bounces on.)
+# (2026-12-17: those two back off; bottom bounce costs 2 charges on instead.)
 static var values := {
 	BUBBLE_SHOT_EXPLODES: false,
 	BUBBLE_SHOT_CHARGES: true,
@@ -55,9 +56,9 @@ static var values := {
 	BUBBLE_JUMP_REGAINS: false,
 	BUBBLE_JUMP_SHOCKWAVE: false,
 	BUBBLE_ENEMY_BOUNCE: true,
-	BUBBLE_BOTTOM_BOUNCE: true,   # default on (2026-12-09)
-	BUBBLE_BOUNCE_POP: true,      # default on (2026-12-09)
-	BUBBLE_BOTTOM_COSTS_CHARGES: false,   # added 2026-12-15, off by default
+	BUBBLE_BOTTOM_BOUNCE: false,  # default off (2026-12-17; was on from 2026-12-09)
+	BUBBLE_BOUNCE_POP: false,     # default off (2026-12-17; was on from 2026-12-09)
+	BUBBLE_BOTTOM_COSTS_CHARGES: true,    # default on (2026-12-17; added 2026-12-15)
 	ALWAYS_MAX_MULTIPLIER: false,
 	KILL_POINTS_X4: false,
 	ABSORB_ASTROIDS: false,

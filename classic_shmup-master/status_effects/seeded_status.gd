@@ -24,7 +24,14 @@
 ## Seeding an enemy that's already seeded does nothing - the countdown keeps
 ## going, so an enemy you keep hitting still blooms on time. An enemy that
 ## dies before blooming doesn't bloom, but still drops its petal.
+##
+## Power alterations (player/power_alterations.gd) on the ability that seeded
+## the enemy (data "source"), for that seed only: Strengthened Seeds (longer
+## until it blooms), Nourishing Nutrients (bloom damage), Photosynthesis
+## (laser damage counts extra), Pharmacutical Petals (its petals heal more).
 extends StatusEffectHandler
+
+const PowerAlterations := preload("res://player/power_alterations.gd")
 
 const STATUS_NAME := "seeded"   # same as StatusEffects.SEEDED
 const DURATION := 3.0           # seconds from seeding to bloom
@@ -40,7 +47,8 @@ const FLOWER_TEXTURE := preload("res://Art assets/Player assets and transformati
 const FLOWER_REGION := Rect2(1010, 627, 807, 805)   # same crop as the flower enemy
 
 
-func on_apply(enemy: BaseEnemy, _data: Dictionary) -> void:
+func on_apply(enemy: BaseEnemy, data: Dictionary) -> void:
+	var duration := DURATION * PowerAlterations.value(String(data.get("source", "")), "strengthened_seeds", 1.0)
 	enemy.set_meta(META_DAMAGE, 0.0)
 	enemy.set_meta(META_LASER, 0.0)
 	enemy.set_meta(META_BLOOMING, false)
@@ -52,12 +60,12 @@ func on_apply(enemy: BaseEnemy, _data: Dictionary) -> void:
 	timer.timeout.connect(func():
 		if is_instance_valid(enemy):
 			_bloom(enemy))
-	timer.start(DURATION)
+	timer.start(duration)
 
 	if enemy.get_node_or_null(VISUAL_NAME) == null:
 		var roots := RootsVisual.new()
 		roots.name = VISUAL_NAME
-		roots.duration = DURATION
+		roots.duration = duration
 		enemy.add_child(roots)
 
 
@@ -87,7 +95,7 @@ func on_owner_died(enemy: BaseEnemy, _context: Dictionary) -> void:
 	"""Killed while still seeded (by anything) - it drops a petal. (A kill
 	by the bloom itself drops one from _bloom() instead; the status is
 	already gone by then, so this isn't called for it.)"""
-	spawn_petal(enemy.global_position)
+	spawn_petal(enemy.global_position, source_of(enemy, STATUS_NAME))
 
 
 func on_remove(enemy: BaseEnemy) -> void:
@@ -97,11 +105,13 @@ func on_remove(enemy: BaseEnemy) -> void:
 			node.queue_free()
 
 
-static func bloom_damage(other_damage: float, laser_damage: float) -> float:
+static func bloom_damage(other_damage: float, laser_damage: float, source: String = "") -> float:
 	var s: Dictionary = Stats.get_category("seed")
 	var pct: float = float(s.get("bloom_damage_pct", 0.5))
-	var growth: float = float(s.get("bloom_damage_mult", 1.0))
-	var photo: float = float(s.get("laser_bloom_mult", 1.0))
+	var growth: float = maxf(float(s.get("bloom_damage_mult", 1.0)),
+		PowerAlterations.value(source, "nourishing_nutrients", 1.0))
+	var photo: float = maxf(float(s.get("laser_bloom_mult", 1.0)),
+		PowerAlterations.value(source, "photosynthesis", 1.0))
 	return pct * growth * (other_damage + laser_damage * photo)
 
 
@@ -110,17 +120,18 @@ func _bloom(enemy: BaseEnemy) -> void:
 		return   # already bloomed (timer and early trigger both fired) or died
 	var other: float = float(enemy.get_meta(META_DAMAGE, 0.0))
 	var laser: float = float(enemy.get_meta(META_LASER, 0.0))
+	var source := source_of(enemy, STATUS_NAME)
 	enemy.remove_status_effect(STATUS_NAME)
 	if not enemy.is_alive:
 		return
 	var pos: Vector2 = enemy.global_position
 	spawn_bloom_visual(pos)
-	var dmg := PlayerPowerUps.whole_damage("bloom", bloom_damage(other, laser))
+	var dmg := PlayerPowerUps.whole_damage("bloom", bloom_damage(other, laser, source))
 	if dmg <= 0:
 		return
 	var died: bool = enemy.take_damage(dmg, {"source": "bloom"})
 	if died:
-		spawn_petal(pos)
+		spawn_petal(pos, source)
 
 
 static func spawn_bloom_visual(pos: Vector2) -> void:
@@ -132,8 +143,12 @@ static func spawn_bloom_visual(pos: Vector2) -> void:
 	v.global_position = pos
 
 
-static func spawn_petal(pos: Vector2) -> void:
+static func spawn_petal(pos: Vector2, source: String = "") -> void:
 	var p := BloomPetal.new()
+	# Pharmacutical Petals: the old power-up, or the alteration on the
+	# ability that seeded the enemy.
+	p.heal_amount = maxf(float(Stats.get_stat("seed", "petal_heal")),
+		PowerAlterations.value(source, "pharmacutical_petals", 0.0))
 	GameShell.game_root().add_child(p)
 	p.global_position = pos
 
@@ -206,6 +221,7 @@ class BloomPetal extends Node2D:
 	const PETAL_COLOR := Color(1.0, 1.0, 1.0, 0.95)
 	const EDGE_COLOR := Color(1.0, 0.75, 0.9, 0.95)
 
+	var heal_amount := 1.0   # set by spawn_petal()
 	var _t := 0.0
 	var _base_x := NAN   # set on the first frame, once it's been placed
 
@@ -227,7 +243,7 @@ class BloomPetal extends Node2D:
 		var player = get_tree().get_first_node_in_group("player")
 		if player is Node2D and player.get("is_alive") \
 				and player.global_position.distance_to(global_position) <= PICKUP_RADIUS:
-			var heal := PlayerPowerUps.whole_damage("petal_heal", float(Stats.get_stat("seed", "petal_heal")))
+			var heal := PlayerPowerUps.whole_damage("petal_heal", heal_amount)
 			if heal > 0 and player is Player:
 				PlayerHealth.heal(player, heal)
 			queue_free()

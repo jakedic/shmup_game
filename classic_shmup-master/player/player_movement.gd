@@ -215,8 +215,12 @@ static func start_dash(player: Player, direction: Vector2) -> void:
 	# Visual feedback for dash
 	on_dash_start(player)
 
+	# Secure Splashdown (yellow): stinger mode for the whole jump.
+	if Stats.get_powerup_level("yellow_safe_landing") > 0:
+		PlayerHealth.note_invulnerability(player, "yellow_safe_landing", player.dash_duration)
+
 	# Gooey Liftoff (orange): 3 honey walls as the jump starts.
-	PlayerHoneyPowers.fire_jump_walls(player, float(Stats.get_stat("honey", "liftoff_sticky_mult")))
+	PlayerHoneyPowers.fire_jump_walls(player, float(Stats.get_stat("honey", "liftoff_sticky_mult")), "hive_gooey_liftoff")
 	# Jumping Bloom (white): laser flowers left where you took off.
 	PlayerSeedPowers.on_jump_start(player)
 
@@ -255,9 +259,8 @@ static func on_dash_end(player: Player) -> void:
 	if player.is_alive:
 		_spawn_landing_shockwave(player)
 		# Safe Landing power-up: invulnerable for a bit after touching down.
-		PlayerHealth.grant_intangible(player, float(Stats.get_stat("player", "landing_invincibility")))
 		# Gooey Landing (orange): 3 honey walls on touchdown.
-		PlayerHoneyPowers.fire_jump_walls(player, float(Stats.get_stat("honey", "landing_sticky_mult")))
+		PlayerHoneyPowers.fire_jump_walls(player, float(Stats.get_stat("honey", "landing_sticky_mult")), "hive_gooey_landing")
 
 	if player.bullet_invincible_during_dash and player.post_dash_invincibility_duration > LANDING_GRACE_DURATION:
 		# Dash Invincibility power-up: its longer grace period already

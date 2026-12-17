@@ -30,7 +30,13 @@
 ##     40% -> 50 / 60 / 70% (bosses 20% -> 25 / 30 / 35%).
 ##   - Attracting Flys adds a FlySwarm (Stats "honey"/"fly_damage_mult"):
 ##     FLY_DAMAGE x that every FLY_TICK seconds while the enemy is sticky.
+##
+## Power alterations (player/power_alterations.gd) on the ability that made
+## the enemy sticky (data "source") work the same way, for that sticky only:
+## Extra Sticky (slow), Attracting Flys (flies), Hardy Honey (lasts longer).
 extends StatusEffectHandler
+
+const PowerAlterations := preload("res://player/power_alterations.gd")
 
 const STATUS_NAME := "sticky"   # same as StatusEffects.STICKY
 const SPEED_MULT := 0.6         # 40% slower
@@ -47,16 +53,20 @@ const VISUAL_NAME := "StickyVisual"
 const FLIES_NAME := "StickyFlies"
 
 
-static func speed_mult_for(enemy: BaseEnemy) -> float:
-	"""How fast a sticky enemy moves (1 = normal), with Extra Sticky."""
+static func speed_mult_for(enemy: BaseEnemy, source: String = "") -> float:
+	"""How fast a sticky enemy moves (1 = normal), with Extra Sticky (the old
+	power-up, or the alteration on the ability that made it sticky)."""
 	var slow: float = 1.0 - (BOSS_SPEED_MULT if enemy.is_boss else SPEED_MULT)
-	slow *= maxf(float(Stats.get_stat("honey", "sticky_slow_mult")), 1.0)
+	slow *= maxf(maxf(float(Stats.get_stat("honey", "sticky_slow_mult")), 1.0),
+		PowerAlterations.value(source, "extra_sticky", 1.0))
 	return 1.0 - minf(slow, MAX_SLOW)
 
 
 func on_apply(enemy: BaseEnemy, data: Dictionary) -> void:
-	enemy.move_speed_mult = speed_mult_for(enemy)
+	var source := String(data.get("source", ""))
+	enemy.move_speed_mult = speed_mult_for(enemy, source)
 	var duration: float = DURATION * maxf(float(data.get("duration_mult", 1.0)), 0.1)
+	duration *= PowerAlterations.value(source, "hardy_honey", 1.0)   # Hardy Honey
 
 	var timer := enemy.get_node_or_null(TIMER_NAME) as Timer
 	if timer == null:
@@ -76,11 +86,16 @@ func on_apply(enemy: BaseEnemy, data: Dictionary) -> void:
 		visual.name = VISUAL_NAME
 		enemy.add_child(visual)
 
-	var fly_mult: float = float(Stats.get_stat("honey", "fly_damage_mult"))
-	if fly_mult > 0.0 and enemy.get_node_or_null(FLIES_NAME) == null:
-		var flies := FlySwarm.new()
-		flies.name = FLIES_NAME
-		enemy.add_child(flies)
+	# Attracting Flys: the old power-up, or the alteration on this sticky's ability.
+	var fly_mult: float = maxf(float(Stats.get_stat("honey", "fly_damage_mult")),
+		PowerAlterations.value(source, "attracting_flys", 0.0))
+	if fly_mult > 0.0:
+		var flies = enemy.get_node_or_null(FLIES_NAME)
+		if flies == null:
+			flies = FlySwarm.new()
+			flies.name = FLIES_NAME
+			enemy.add_child(flies)
+		flies.fly_mult = maxf(flies.fly_mult, fly_mult)
 
 
 func on_remove(enemy: BaseEnemy) -> void:
@@ -145,6 +160,7 @@ class FlySwarm extends Node2D:
 	const FLY_COUNT := 5
 	const FLY_COLOR := Color(0.05, 0.05, 0.05, 1.0)
 	const ORBIT := Vector2(9.0, 6.0)   # how far they buzz around (x, y), px
+	var fly_mult := 0.0   # damage multiplier (set by on_apply - the power-up or the alteration)
 	var _t := 0.0
 	var _tick := 0.0
 	var _carry := 0.0
@@ -166,7 +182,7 @@ class FlySwarm extends Node2D:
 		if not is_instance_valid(enemy) or not enemy.has_method("take_damage") \
 				or ("is_alive" in enemy and not enemy.is_alive):
 			return
-		_carry += FLY_DAMAGE * float(Stats.get_stat("honey", "fly_damage_mult"))
+		_carry += FLY_DAMAGE * maxf(fly_mult, float(Stats.get_stat("honey", "fly_damage_mult")))
 		var whole := floori(_carry + 0.001)
 		if whole > 0:
 			_carry -= whole

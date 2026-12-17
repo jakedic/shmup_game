@@ -569,7 +569,7 @@ func apply_random_powerup(enemy_type: String, combined_types: Array = []) -> Dic
 	var granted := PlayerPowerUps.apply_random_powerup(self, enemy_type, combined_types)
 	# Power Comb (orange): combining bubbles into a power also gives a honeycomb.
 	if not granted.is_empty():
-		HONEY_POWERS.grant_comb(self, float(Stats.get_stat("honey", "power_comb_mult")))
+		HONEY_POWERS.grant_comb(self, float(Stats.get_stat("honey", "power_comb_mult")), "hive_power_comb")
 	return granted
 
 # Shoot Bubble

@@ -16,12 +16,13 @@
 ##     of pollen residue (status_effects/pollen_residue.gd, DEATH_RESIDUE_*)
 ##     where it was - enemies passing through can get pollinated in turn.
 ##     Widespread Powder makes the patch bigger (x1.25 / 1.5 / 1.75).
-##   - Pollination isn't used up by hits. It lasts until the enemy dies,
-##     EXCEPT when it comes from Secondary Shot: Pollen, which passes
-##     {"duration": seconds} as the apply data (4 / 6 / 7s by level). A
-##     timed pollination wears off after that long; another timed hit
-##     restarts the countdown but never shortens it, and any lasting
-##     pollination (residue, cone, puff...) replaces it for good.
+##   - Pollination isn't used up by hits, but it WEARS OFF (since 2026-12-17
+##     every pollination does, not just Secondary Shot: Pollen Pellets'). It
+##     lasts Stats "pollen"/"pollination_duration" seconds - 4s normally,
+##     6 / 7s with Pollen Pellets at level 2 / 3 - or whatever {"duration"}
+##     the apply data passes. Getting pollinated again restarts the
+##     countdown but never shortens it. Power Pollen (alteration) on the
+##     ability that pollinated it makes it last longer.
 ##
 ## (Removed 2026-12-10: shots bouncing from a pollinated enemy to the next,
 ## the 50% bonus damage roll, and the Pollen Reach / Spore Scatter stats
@@ -30,6 +31,11 @@ class_name PollinatedStatus
 extends StatusEffectHandler
 
 const PollenResidue := preload("res://status_effects/pollen_residue.gd")
+const PowerAlterations := preload("res://player/power_alterations.gd")
+# Power alterations on the ability that pollinated the enemy (data "source"):
+#   Debilitating Dust - more damage taken (damage_taken_mult_for()),
+#   Pervasive Powder  - bigger death residue (on_owner_died()),
+#   Power Pollen      - timed pollination lasts longer (_duration()).
 
 # Pollinated enemies take this much damage from every hit (1.5 = +50%) -
 # the default; Weakening Dust raises it (Stats "pollen"/"pollinated_damage_bonus").
@@ -48,30 +54,34 @@ const TIMER_NAME := "PollinatedTimer"
 
 
 func on_apply(enemy: BaseEnemy, data: Dictionary) -> void:
-	"""Newly pollinated. Timed if data has a "duration", lasting otherwise."""
+	"""Newly pollinated - wears off after _duration(data) seconds."""
 	if enemy.get_node_or_null("PollinatedVisual") == null:
 		var visual := PollenVisual.new()
 		visual.name = "PollinatedVisual"
 		enemy.add_child(visual)
-	var duration := float(data.get("duration", 0.0))
+	var duration := _duration(data)
 	if duration > 0.0:
 		_start_timer(enemy, duration)
 
 
 func on_reapply(enemy: BaseEnemy, data: Dictionary) -> void:
-	"""Already pollinated. A lasting one is never cut back to timed; a timed
-	one becomes lasting if this hit is lasting, otherwise its countdown is
-	restarted (never shortened)."""
+	"""Already pollinated: restart the countdown (never shortened)."""
+	var duration := _duration(data)
 	var timer := enemy.get_node_or_null(TIMER_NAME) as Timer
 	if timer == null:
-		return   # already lasting
-	var duration := float(data.get("duration", 0.0))
-	if duration <= 0.0:
-		timer.stop()   # now lasts until the enemy dies
-		timer.name = TIMER_NAME + "_old"
-		timer.queue_free()
+		_start_timer(enemy, duration)
 	elif timer.is_stopped() or timer.time_left < duration:
 		timer.start(duration)
+
+
+func _duration(data: Dictionary) -> float:
+	"""How long this pollination lasts: the apply data's "duration", else the
+	same time as Pollen Pellets (Stats "pollen"/"pollination_duration": 4s,
+	6 / 7s with Pollen Pellets Lv2 / 3) - with Power Pollen on top."""
+	var duration := float(data.get("duration", 0.0))
+	if duration <= 0.0:
+		duration = maxf(float(Stats.get_stat("pollen", "pollination_duration")), 0.1)
+	return duration * PowerAlterations.value(String(data.get("source", "")), "power_pollen", 1.0)
 
 
 func _start_timer(enemy: BaseEnemy, duration: float) -> void:
@@ -89,6 +99,12 @@ func damage_taken_mult() -> float:
 	return maxf(1.0 + float(Stats.get_stat("pollen", "pollinated_damage_bonus")), DAMAGE_TAKEN_MULT)
 
 
+func damage_taken_mult_for(enemy: BaseEnemy) -> float:
+	# Debilitating Dust on the ability that pollinated this enemy.
+	var dust := PowerAlterations.value(source_of(enemy, STATUS_NAME), "debilitating_dust", 0.0)
+	return maxf(damage_taken_mult(), 1.0 + dust)
+
+
 func on_remove(enemy: BaseEnemy) -> void:
 	for node_name in ["PollinatedVisual", TIMER_NAME]:
 		var node := enemy.get_node_or_null(node_name)
@@ -101,9 +117,14 @@ func on_owner_died(enemy: BaseEnemy, _context: Dictionary) -> void:
 	if not is_instance_valid(enemy) or not enemy.is_inside_tree():
 		return
 	var residue = PollenResidue.new()
-	# Widespread Powder makes it bigger.
-	residue.radius = DEATH_RESIDUE_RADIUS * maxf(float(Stats.get_stat("pollen", "death_residue_mult")), 1.0)
+	# Pervasive Powder makes it bigger - the old power-up stat, or the
+	# alteration on the ability that pollinated this enemy.
+	var source := source_of(enemy, STATUS_NAME)
+	var mult := maxf(float(Stats.get_stat("pollen", "death_residue_mult")),
+		PowerAlterations.value(source, "pervasive_powder", 1.0))
+	residue.radius = DEATH_RESIDUE_RADIUS * maxf(mult, 1.0)
 	residue.duration = DEATH_RESIDUE_DURATION
+	residue.source_id = source   # its pollen still counts as that ability's
 	# Deferred: deaths usually happen mid-physics (area callbacks).
 	_place_residue.call_deferred(residue, enemy.global_position)
 

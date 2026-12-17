@@ -64,7 +64,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "yellow_pollen_trail",
 		"name": "Pollen Path",
-		"description": "While you move, you drop a patch of pollen about once a second, just behind where you've been. Enemies passing through it become pollinated.",
+		"description": "There is a 10% chance that every time you fire a shot, pollen residue is left around where you currently are.",
 		"levels": [
 			{"summary": "Residue lasts 2.5s", "stats": {"pollen": {"trail_duration_mult": {"op": "set", "value": 1.0}}}},
 			{"summary": "Residue lasts ~3.1s", "stats": {"pollen": {"trail_duration_mult": {"op": "set", "value": 1.25}}}},
@@ -93,6 +93,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_pollen_haven",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# Only offered once the player owns a power-up that leaves pollen
 		# residue (see RESIDUE_SOURCE_POWERUP_IDS).
 		"requires_residue_source": true,
@@ -106,6 +107,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_wide_bloom",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# Only offered once the player owns a pollen source (see
 		# POLLINATION_SOURCE_POWERUP_IDS) - it does nothing without one.
 		"requires_pollination_source": true,
@@ -119,6 +121,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_pollen_split",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# Only offered once the player owns a pollen source (see
 		# POLLINATION_SOURCE_POWERUP_IDS) - it does nothing without one.
 		"requires_pollination_source": true,
@@ -133,39 +136,39 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	{
 		"id": "yellow_safe_landing",
 		"name": "Secure Splashdown",
-		"description": "You stay invulnerable for a moment after landing a jump.",
+		"description": "You enter stinger mode while you are jumping: you're invulnerable, and the first enemy you touch gets stung for 3 damage.",
 		"levels": [
-			# Values are before the default x2 invulnerability (stats.gd
-			# "invincibility_mult"), so these last 1s / 1.5s / 2s.
-			{"summary": "1s after landing", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 0.5}}}},
-			{"summary": "1.5s after landing", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 0.75}}}},
-			{"summary": "2s after landing", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 1.0}}}},
+			# Leveling raises the stinger's damage (player_stinger.gd LEVEL_DAMAGE_MULT); stinger mode lasts the whole jump (player_movement.gd).
+			{"summary": "Stinger damage x1.2", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 0.0}}}},
+			{"summary": "Stinger damage x1.4", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 0.0}}}},
+			{"summary": "Stinger damage x1.6", "stats": {"player": {"landing_invincibility": {"op": "set", "value": 0.0}}}},
 		],
 	},
 	{
 		"id": "yellow_bubble_guard",
 		"name": "Safety Sphere",
-		"description": "You become invulnerable for a moment every time a bubble bounces off you.",
+		"description": "You enter stinger mode for a moment every time a bubble bounces off you (at most once every 1.5s): you're invulnerable, and the first enemy you touch gets stung for 3 damage.",
 		"levels": [
-			# Before the default x2 (see Safe Landing): 1s / 1.5s / 2s.
-			{"summary": "1s per bounce", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 0.5}}}},
-			{"summary": "1.5s per bounce", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 0.75}}}},
-			{"summary": "2s per bounce", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 1.0}}}},
+			# Leveling raises the stinger's damage; stinger mode is 1s (0.5 x the default x2) at every level.
+			{"summary": "Stinger damage x1.2", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 0.5}}}},
+			{"summary": "Stinger damage x1.4", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 0.5}}}},
+			{"summary": "Stinger damage x1.6", "stats": {"player": {"bubble_bounce_invincibility": {"op": "set", "value": 0.5}}}},
 		],
 	},
 	{
 		"id": "yellow_second_wind",
 		"name": "Second Wind",
-		"description": "You stay invulnerable for longer after getting hit (normally 2s).",
+		"description": "After getting hit you're in stinger mode, and for longer (3s instead of 2s): the first enemy you touch gets stung for 3 damage.",
 		"levels": [
-			# Before the default x2 (see Safe Landing): 3s / 4s / 5s.
-			{"summary": "3s after a hit", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 1.5}}}},
-			{"summary": "4s after a hit", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 2.0}}}},
-			{"summary": "5s after a hit", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 2.5}}}},
+			# Leveling raises the stinger's damage; stinger mode after a hit is 3s (1.5 x the default x2) at every level.
+			{"summary": "Stinger damage x1.2", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 1.5}}}},
+			{"summary": "Stinger damage x1.4", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 1.5}}}},
+			{"summary": "Stinger damage x1.6", "stats": {"player": {"hit_invincibility_duration": {"op": "set", "value": 1.5}}}},
 		],
 	},
 	{
 		"id": "yellow_stinger",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# Only offered once the player owns an invulnerability power-up (see
 		# INVULNERABILITY_SOURCE_POWERUP_IDS).
 		"requires_invulnerability_source": true,
@@ -270,7 +273,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 		"id": "hive_sticky_burst",
 		# player/player_honey_powers.gd on_enemy_died().
 		"name": "Sticky Surge",
-		"description": "Killing an enemy has a chance to burst it into 8 honey globs that fly outward and make enemies sticky.",
+		"description": "Killing an enemy with your primary shot has a chance to burst it into 8 honey globs that fly outward and make enemies sticky.",
 		"levels": [
 			{"summary": "30% chance per kill", "stats": {"honey": {"burst_chance": {"op": "set", "value": 0.3}}}},
 			{"summary": "40% chance per kill", "stats": {"honey": {"burst_chance": {"op": "set", "value": 0.4}}}},
@@ -312,6 +315,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "hive_extra_sticky",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# Normally sticky slows 40% (bosses 20%); this multiplies the slow - see sticky_status.gd.
 		"requires_sticky_source": true,
 		"name": "Extra Sticky",
@@ -324,6 +328,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "hive_flies",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# 0.15 damage every 0.5s x the multiplier - sticky_status.gd FlySwarm.
 		"requires_sticky_source": true,
 		"name": "Attracting Flys",
@@ -336,6 +341,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "hive_stockpile",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# player/player_honeycombs.gd add_stockpile_kill(). The health is a flat run modifier.
 		"requires_comb_source": true,
 		"name": "Syrup Stockpile",
@@ -381,6 +387,7 @@ const ORANGE_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "hive_architectural_integrity",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# Max honeycombs 3 -> 4 at every level.
 		"requires_comb_source": true,
 		"name": "Architectural Integrity",
@@ -509,6 +516,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "white_growing_nutrients",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# Multiplies the normal 50% bloom - status_effects/seeded_status.gd.
 		"requires_seed_source": true,
 		"name": "Nourishing Nutrients",
@@ -521,6 +529,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "white_healing_petals",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# Normal petal heals 1. Health is whole numbers, so fractions build up to a full point.
 		"requires_seed_source": true,
 		"name": "Pharmacutical Petals",
@@ -533,6 +542,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "white_photosynthesis",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# Only the laser part of the stored damage - status_effects/seeded_status.gd.
 		"requires_seed_source": true,
 		"name": "Photosynthesis",
@@ -547,7 +557,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 		"id": "white_rebirth_budding",
 		# BaseEnemy.die() -> PlayerSeedPowers.on_enemy_died(). Flowers: bullets/bloom_flower.gd.
 		"name": "Battle Buds",
-		"description": "Enemies you kill have a 50% chance to leave behind a small flower that charges and fires a laser straight up.",
+		"description": "Enemies you kill with your primary shot have a 50% chance to leave behind a small flower that charges and fires a laser straight up.",
 		"levels": [
 			{"summary": "1 flower per kill", "stats": {"seed": {"rebirth_flowers": {"op": "set", "value": 1}}}},
 			{"summary": "2 flowers per kill", "stats": {"seed": {"rebirth_flowers": {"op": "set", "value": 2}}}},
@@ -569,7 +579,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 		"id": "white_bubble_bloom",
 		# Bubble._bounce_off_player() -> PlayerSeedPowers.on_bubble_bounce().
 		"name": "Bubble Bloom",
-		"description": "When a bubble bounces off your ship, it leaves behind a small flower that charges and fires a laser straight up.",
+		"description": "When a bubble bounces off your ship, it leaves behind a small flower that charges and fires a laser straight up. Note that there is a 1 second cooldown on this ability.",
 		"levels": [
 			{"summary": "1 flower per bounce", "stats": {"seed": {"bubble_flowers": {"op": "set", "value": 1}}}},
 			{"summary": "2 flowers per bounce", "stats": {"seed": {"bubble_flowers": {"op": "set", "value": 2}}}},
@@ -578,6 +588,7 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "white_speedy_synthesis",
+		"retired": true,   # off the Color Powerups sheet 2026-12-17 - coming back as an alteration (see RETIRED below)
 		# Flower form laser, Secondary Shot: Flower Laser and bloom flowers.
 		# Only offered once the player owns a laser power-up (LASER_SOURCE_POWERUP_IDS).
 		"requires_laser_source": true,
@@ -768,9 +779,9 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"name": "Better Boosters",
 		"description": "Increases the ship's movement speed.",
 		"levels": [
+			{"summary": "Speed x1.25", "stats": {"player": {"speed": {"op": "mult", "value": 1.25}}}},
 			{"summary": "Speed x1.5", "stats": {"player": {"speed": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Speed x1.75", "stats": {"player": {"speed": {"op": "mult", "value": 1.75}}}},
-			{"summary": "Speed x2", "stats": {"player": {"speed": {"op": "mult", "value": 2.0}}}},
 		],
 	},
 	{
@@ -781,9 +792,9 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		# over a run of shots (x1.5 = shots alternate 1 and 2 damage) - see
 		# PlayerShooting.configure_bullet().
 		"levels": [
+			{"summary": "Damage x1.25", "stats": {"bullet": {"damage": {"op": "mult", "value": 1.25}}}},
 			{"summary": "Damage x1.5", "stats": {"bullet": {"damage": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Damage x1.75", "stats": {"bullet": {"damage": {"op": "mult", "value": 1.75}}}},
-			{"summary": "Damage x2", "stats": {"bullet": {"damage": {"op": "mult", "value": 2.0}}}},
 		],
 	},
 	{
@@ -791,9 +802,9 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"name": "Healthy Hull",
 		"description": "Increases the ship's maximum health. The extra health is added right away.",
 		"levels": [
+			{"summary": "Health x1.25", "stats": {"player": {"max_shield": {"op": "mult", "value": 1.25}}}},
 			{"summary": "Health x1.5", "stats": {"player": {"max_shield": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Health x1.75", "stats": {"player": {"max_shield": {"op": "mult", "value": 1.75}}}},
-			{"summary": "Health x2", "stats": {"player": {"max_shield": {"op": "mult", "value": 2.0}}}},
 		],
 	},
 	{
@@ -813,9 +824,9 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"name": "Speedy Shot",
 		"description": "Increases how fast the ship's main shot travels.",
 		"levels": [
+			{"summary": "Shot speed x1.25", "stats": {"bullet": {"speed": {"op": "mult", "value": 1.25}}}},
 			{"summary": "Shot speed x1.5", "stats": {"bullet": {"speed": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Shot speed x1.75", "stats": {"bullet": {"speed": {"op": "mult", "value": 1.75}}}},
-			{"summary": "Shot speed x2", "stats": {"bullet": {"speed": {"op": "mult", "value": 2.0}}}},
 		],
 	},
 	{
@@ -823,20 +834,20 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"name": "Ranged Rounds",
 		"description": "Increases how far the ship's main shot travels before fading.",
 		"levels": [
+			{"summary": "Shot distance x1.25", "stats": {"bullet": {"max_distance": {"op": "mult", "value": 1.25}}}},
 			{"summary": "Shot distance x1.5", "stats": {"bullet": {"max_distance": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Shot distance x1.75", "stats": {"bullet": {"max_distance": {"op": "mult", "value": 1.75}}}},
-			{"summary": "Shot distance x2", "stats": {"bullet": {"max_distance": {"op": "mult", "value": 2.0}}}},
 		],
 	},
 	{
 		"id": "gray_fire_rate",
 		"name": "Furious Fire",
 		"description": "Increases how often the ship fires its main shot.",
-		# Fire rate x1.5 = the time between shots divided by 1.5.
+		# Fire rate x1.25 = the time between shots divided by 1.25.
 		"levels": [
+			{"summary": "Fire rate x1.25", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 1.0 / 1.25}}}},
 			{"summary": "Fire rate x1.5", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 1.0 / 1.5}}}},
 			{"summary": "Fire rate x1.75", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 1.0 / 1.75}}}},
-			{"summary": "Fire rate x2", "stats": {"player": {"shoot_cooldown": {"op": "mult", "value": 0.5}}}},
 		],
 	},
 	{
@@ -844,9 +855,9 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"name": "Forceful Falling",
 		"description": "Increases the damage of the shockwave when you land a jump.",
 		"levels": [
+			{"summary": "Jump damage x1.25", "stats": {"player": {"jump_damage": {"op": "mult", "value": 1.25}}}},
 			{"summary": "Jump damage x1.5", "stats": {"player": {"jump_damage": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Jump damage x1.75", "stats": {"player": {"jump_damage": {"op": "mult", "value": 1.75}}}},
-			{"summary": "Jump damage x2", "stats": {"player": {"jump_damage": {"op": "mult", "value": 2.0}}}},
 		],
 	},
 	{
@@ -854,9 +865,9 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"name": "Immense Impact",
 		"description": "Increases how far the shockwave reaches when you land a jump.",
 		"levels": [
+			{"summary": "Shockwave size x1.25", "stats": {"player": {"jump_shockwave_radius": {"op": "mult", "value": 1.25}}}},
 			{"summary": "Shockwave size x1.5", "stats": {"player": {"jump_shockwave_radius": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Shockwave size x1.75", "stats": {"player": {"jump_shockwave_radius": {"op": "mult", "value": 1.75}}}},
-			{"summary": "Shockwave size x2", "stats": {"player": {"jump_shockwave_radius": {"op": "mult", "value": 2.0}}}},
 		],
 	},
 	{
@@ -864,9 +875,9 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"name": "Bombastic Bubble",
 		"description": "Increases the damage a charged (blue) bubble deals to enemies it bounces off of.",
 		"levels": [
+			{"summary": "Charged bubble damage x1.25", "stats": {"bubble": {"charged_damage": {"op": "mult", "value": 1.25}}}},
 			{"summary": "Charged bubble damage x1.5", "stats": {"bubble": {"charged_damage": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Charged bubble damage x1.75", "stats": {"bubble": {"charged_damage": {"op": "mult", "value": 1.75}}}},
-			{"summary": "Charged bubble damage x2", "stats": {"bubble": {"charged_damage": {"op": "mult", "value": 2.0}}}},
 		],
 	},
 	{
@@ -874,9 +885,9 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"name": "Power Pop",
 		"description": "Increases the explosion damage when you jump on a bubble and pop it.",
 		"levels": [
+			{"summary": "Jump-pop damage x1.25", "stats": {"bubble": {"jump_pop_damage_mult": {"op": "mult", "value": 1.25}}}},
 			{"summary": "Jump-pop damage x1.5", "stats": {"bubble": {"jump_pop_damage_mult": {"op": "mult", "value": 1.5}}}},
 			{"summary": "Jump-pop damage x1.75", "stats": {"bubble": {"jump_pop_damage_mult": {"op": "mult", "value": 1.75}}}},
-			{"summary": "Jump-pop damage x2", "stats": {"bubble": {"jump_pop_damage_mult": {"op": "mult", "value": 2.0}}}},
 		],
 	},
 	{
@@ -894,10 +905,11 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"name": "Impenetrable Plating",
 		"description": "Every hit you take does less damage (but always at least 1).",
 		# Flat damage reduction - see PlayerHealth.take_damage() / ARMOR_MIN_DAMAGE.
+		# Armor 1.5 is averaged over hits (1, 2, 1, 2...), like fractional damage.
 		"levels": [
-			{"summary": "Armor 1", "stats": {"player": {"armor": {"op": "set", "value": 1}}}},
-			{"summary": "Armor 2", "stats": {"player": {"armor": {"op": "set", "value": 2}}}},
-			{"summary": "Armor 3", "stats": {"player": {"armor": {"op": "set", "value": 3}}}},
+			{"summary": "Armor 1", "stats": {"player": {"armor": {"op": "set", "value": 1.0}}}},
+			{"summary": "Armor 1.5", "stats": {"player": {"armor": {"op": "set", "value": 1.5}}}},
+			{"summary": "Armor 2", "stats": {"player": {"armor": {"op": "set", "value": 2.0}}}},
 		],
 	},
 	{
@@ -916,9 +928,9 @@ const GRAY_POWERUPS: Array[Dictionary] = [
 		"name": "Bounty Hunter",
 		"description": "Multiplies the points every kill is worth.",
 		"levels": [
-			{"summary": "Kill points x1.5", "stats": {"player": {"kill_score_mult": {"op": "mult", "value": 1.5}}}},
-			{"summary": "Kill points x1.75", "stats": {"player": {"kill_score_mult": {"op": "mult", "value": 1.75}}}},
-			{"summary": "Kill points x2", "stats": {"player": {"kill_score_mult": {"op": "mult", "value": 2.0}}}},
+			{"summary": "Kill points x1.1", "stats": {"player": {"kill_score_mult": {"op": "mult", "value": 1.1}}}},
+			{"summary": "Kill points x1.2", "stats": {"player": {"kill_score_mult": {"op": "mult", "value": 1.2}}}},
+			{"summary": "Kill points x1.3", "stats": {"player": {"kill_score_mult": {"op": "mult", "value": 1.3}}}},
 		],
 	},
 	{
@@ -1115,6 +1127,102 @@ static func is_locked(powerup_id: String) -> bool:
 	return GameProgress.get_upgrade_level(upgrade_id) <= 0
 
 
+# ===== CATEGORIES (2026-12-17) =====
+# Which kinds of ability box each power-up fits (Options "Box types" - see
+# GameOptions.slot_types() and the Abilities menu). Matches the "Category"
+# column of the Color Powerups Sheets tab - change it there and here. A
+# power-up can be in several. Anything not listed (the retired ones) fits any box.
+const CATEGORY_PRIMARY := "primary"
+const CATEGORY_SECONDARY := "secondary"
+const CATEGORY_BUBBLE := "bubble"
+const CATEGORY_JUMP := "jump"
+const CATEGORY_STATS := "stats"
+const POWERUP_CATEGORIES := {
+	# Gray
+	"gray_speed_up": ["stats"],
+	"gray_damage_up": ["primary", "stats"],
+	"gray_health_up": ["stats"],
+	"gray_penetration": ["primary", "stats"],
+	"gray_shot_speed": ["primary", "stats"],
+	"gray_shot_range": ["primary", "stats"],
+	"gray_fire_rate": ["primary", "stats"],
+	"gray_jump_damage": ["jump", "stats"],
+	"gray_jump_radius": ["jump", "stats"],
+	"gray_bubble_charge_damage": ["bubble", "stats"],
+	"gray_bubble_jump_pop": ["bubble", "stats"],
+	"gray_jump_cooldown": ["jump", "stats"],
+	"gray_armor": ["stats"],
+	"gray_homing": ["primary", "stats"],
+	"gray_kill_score": ["stats"],
+	"gray_bubble_charges": ["bubble", "stats"],
+	# Yellow
+	"yellow_pollen_shot": ["secondary"],
+	"yellow_piercing_pollen": ["primary"],
+	"yellow_pollen_trail": ["primary"],
+	"yellow_pollen_pop": ["bubble"],
+	"yellow_pollen_wake": ["bubble"],
+	"yellow_safe_landing": ["jump"],
+	"yellow_bubble_guard": ["bubble"],
+	"yellow_second_wind": ["stats"],
+	"yellow_long_shot": ["primary", "stats"],
+	"yellow_bullseye": ["primary", "stats"],
+	"yellow_heavy_rounds": ["primary", "stats"],
+	# Orange
+	"hive_honey_shot": ["secondary"],
+	"hive_sticky_burst": ["primary"],
+	"hive_gooey_landing": ["jump"],
+	"hive_adhesive_bubble": ["bubble"],
+	"hive_gooey_liftoff": ["jump"],
+	"hive_structural_burst": ["bubble"],
+	"hive_waxy_reconstruction": ["stats"],
+	"hive_power_comb": ["bubble"],
+	"hive_fabrication": ["stats"],
+	"hive_bullet_shield": ["primary", "stats"],
+	"hive_split_shot": ["primary", "stats"],
+	# White
+	"white_flower_laser": ["secondary"],
+	"white_spreading_roots": ["stats"],
+	"white_seed_dispersal": ["jump"],
+	"white_germination_blast": ["bubble"],
+	"white_seed_carrier": ["bubble"],
+	"white_rebirth_budding": ["primary"],
+	"white_jumping_bloom": ["jump"],
+	"white_bubble_bloom": ["bubble"],
+	"white_bombastic_burst": ["jump", "stats"],
+	"white_meticulous_mending": ["stats"],
+	"white_sequential_shot": ["primary", "stats"],
+	# Mixed
+	"cross_pollen_sticky": ["stats"],
+	"cross_pollen_seed": ["stats"],
+	"cross_sticky_seed": ["stats"],
+}
+
+
+static func get_categories(powerup_id: String) -> Array:
+	"""The box types this power-up fits (see POWERUP_CATEGORIES). Empty = any."""
+	return POWERUP_CATEGORIES.get(powerup_id, [])
+
+
+static func fits_box(powerup_id: String, box_type: String) -> bool:
+	"""Can this power-up go in an ability box of this type? "" = an untyped
+	box (box types off), which anything fits."""
+	if box_type == "":
+		return true
+	var cats := get_categories(powerup_id)
+	return cats.is_empty() or cats.has(box_type)
+
+
+# ===== RETIRED (2026-12-17) =====
+# Power-ups marked "retired": true were taken off the Color Powerups sheet and
+# will come back later as ALTERATIONS (the Power Alterations tab). They're
+# kept here, working, but nothing hands them out: power bubbles / combining
+# bubbles, shop cards and packs all draw from
+# get_available_powerups_for_enemy_type(), which skips them. The Test menu's
+# power-up picker (get_every_powerup()) can still give them for testing.
+static func is_retired(powerup_id: String) -> bool:
+	return bool(get_powerup_by_id(powerup_id).get("retired", false))
+
+
 static func get_available_powerups_for_enemy_type(enemy_type: String) -> Array:
 	"""Same as get_powerups_for_enemy_type(), but filtered down to power-ups
 	the player is currently eligible to receive (e.g. excludes
@@ -1123,6 +1231,8 @@ static func get_available_powerups_for_enemy_type(enemy_type: String) -> Array:
 	var pool: Array = get_powerups_for_enemy_type(enemy_type)
 	var available: Array = []
 	for powerup: Dictionary in pool:
+		if powerup.get("retired", false):
+			continue   # off the sheet for now - see RETIRED
 		if is_locked(powerup.get("id", "")):
 			continue
 		if powerup.get("requires_pollination_source", false) and not _player_has_pollination_source():
@@ -1382,10 +1492,97 @@ static func get_level_stats(powerup_id: String, level: int) -> Dictionary:
 	var powerup := get_powerup_by_id(powerup_id)
 	if powerup.is_empty():
 		return {}
-	var stats: Dictionary = get_level_entry(powerup, level).get("stats", {})
+	var stats: Dictionary
+	if is_leveled(powerup) and level > get_max_level(powerup) and get_max_level(powerup) >= 2:
+		stats = _extrapolated_stats(powerup, level)   # Additional Power alteration (Lv4-6)
+	else:
+		stats = get_level_entry(powerup, level).get("stats", {})
 	if powerup_id == FABRICATION_ID:
 		stats = _fabrication_stats(stats)
 	return stats
+
+
+# ===== PAST THE TOP LEVEL (Additional Power alteration) =====
+# A "stat" ability with Additional Power acts as level 4 / 5 / 6
+# (player/power_alterations.gd). Those levels aren't written out - they
+# continue the trend from the last two real levels: every number goes up by
+# the same step again (Lv3 + (Lv3 - Lv2) for level 4, and so on). Shorter-
+# is-better multipliers like fire rate (1 / 1.25, 1 / 1.5, 1 / 1.75) step
+# their reciprocal instead when that's the even one (-> 1 / 2, 1 / 2.25...).
+# Numbers that would cross zero stop at a tenth of the level-3 value.
+
+static func _extrapolate_number(v2: float, v3: float, steps: int) -> float:
+	if v3 > 0.0 and v2 > 0.0 and v3 < 1.0 and v2 < 1.0:
+		# Evenly spaced reciprocals (fire rate) -> keep stepping those.
+		var r1 := 1.0 / v2
+		var r2 := 1.0 / v3
+		var lin := v3 + (v3 - v2) * steps
+		var d_lin := absf((v3 - v2))
+		var d_rec := absf(r2 - r1)
+		# Pick whichever form the designer's numbers are evenly spaced in:
+		# a linear step that's a "round" number (0.1 for 0.9/0.8/0.7) vs.
+		# a reciprocal step that is.
+		if absf(d_rec - snappedf(d_rec, 0.05)) < 0.001 and absf(d_lin - snappedf(d_lin, 0.05)) >= 0.001:
+			return 1.0 / (r2 + (r2 - r1) * steps)
+		return maxf(lin, v3 * 0.1)
+	var out := v3 + (v3 - v2) * steps
+	if v3 > 0.0 and out <= 0.0:
+		out = v3 * 0.1
+	return out
+
+
+static func _extrapolate_dict(d2: Dictionary, d3: Dictionary, steps: int) -> Dictionary:
+	var out := {}
+	for k in d3:
+		var v3 = d3[k]
+		var v2 = d2.get(k, null)
+		if v3 is Dictionary:
+			out[k] = _extrapolate_dict(v2 if v2 is Dictionary else {}, v3, steps)
+		elif (v3 is float or v3 is int) and not (v3 is bool) and (v2 is float or v2 is int) and not (v2 is bool):
+			var n := _extrapolate_number(float(v2), float(v3), steps)
+			out[k] = int(round(n)) if (v3 is int and v2 is int) else n
+		else:
+			out[k] = v3
+	return out
+
+
+static func _extrapolated_stats(powerup: Dictionary, level: int) -> Dictionary:
+	var top := get_max_level(powerup)
+	var s2: Dictionary = get_level_entry(powerup, top - 1).get("stats", {})
+	var s3: Dictionary = get_level_entry(powerup, top).get("stats", {})
+	return _extrapolate_dict(s2, s3, level - top)
+
+
+static func extrapolated_summary(powerup: Dictionary, level: int) -> String:
+	"""The level text for a level past the top (Lv4-6): every number in the
+	level-3 text stepped on from level 2 -> 3 ("Speed x1.75" -> "Speed x2")."""
+	var top := get_max_level(powerup)
+	var t2: String = String(get_level_entry(powerup, top - 1).get("summary", ""))
+	var t3: String = String(get_level_entry(powerup, top).get("summary", ""))
+	var re := RegEx.new()
+	re.compile("\\d+(\\.\\d+)?")
+	var n2 := re.search_all(t2)
+	var n3 := re.search_all(t3)
+	if n2.size() != n3.size() or n3.is_empty():
+		return t3 + " (Lv%d)" % level
+	var out := ""
+	var pos := 0
+	for i in n3.size():
+		var a := float(n2[i].get_string())
+		var b := float(n3[i].get_string())
+		var v := b + (b - a) * (level - top)
+		out += t3.substr(pos, n3[i].get_start() - pos) + _format_number(v)
+		pos = n3[i].get_end()
+	return out + t3.substr(pos)
+
+
+static func _format_number(v: float) -> String:
+	if is_equal_approx(v, roundf(v)):
+		return str(int(roundf(v)))
+	var s := "%.2f" % v
+	while s.ends_with("0"):
+		s = s.left(s.length() - 1)
+	return s
 
 
 # Exceptional Fabrication (orange): +fabrication_pct max health for every

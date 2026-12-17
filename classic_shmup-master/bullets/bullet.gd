@@ -46,6 +46,11 @@ const LONG_SHOT_DISTANCE_UNIT := 125.0   # = the base shot range
 # Passed to apply_status_effect() with the status - e.g. Secondary Shot:
 # Pollen sends {"duration": s} so its pollination wears off.
 var status_effect_data: Dictionary = {}
+# The ability (power-up id) behind this bullet's status / cone, for power
+# alterations (player/power_alterations.gd) - added as "source" to the
+# status it inflicts. Set by PlayerShooting.configure_bullet() for
+# Cross-Pollination; pollen pellets put it in status_effect_data instead.
+var status_source: String = ""
 # If true, this bullet won't try to inflict its status effect on the very
 # first enemy it hits - only on enemies hit afterward via piercing. No effect
 # on a non-piercing bullet, since it never gets a "second hit" anyway.
@@ -83,6 +88,11 @@ const HOMING_RELEASE_ANGLE := deg_to_rad(90.0)
 # travel every frame (the sprite is drawn pointing up). Set for the player's
 # main shot by PlayerShooting.configure_bullet().
 var face_direction: bool = false
+# True for the player's PRIMARY shot (the main shot of whatever form - set by
+# PlayerShooting.configure_bullet()). Passed to take_damage() as "primary" so
+# kill effects that only count primary-shot kills (Sticky Surge, Battle Buds)
+# can tell. Secondary shots, honey globs, etc. leave it false.
+var is_primary_shot: bool = false
 @export var homing_start_delay: float = 0.0  # Delay before homing starts
 
 # Visual/effect properties
@@ -364,7 +374,7 @@ func handle_enemy_collision(area: Area2D):
 		# Damage the enemy
 		var enemy_died = false
 		if area.has_method("take_damage"):
-			enemy_died = await area.take_damage(_hit_damage(), {"source": "bullet", "penetrating": penetration_count > 0})
+			enemy_died = await area.take_damage(_hit_damage(), {"source": "bullet", "penetrating": penetration_count > 0, "primary": is_primary_shot})
 		elif area.has_method("explode"):
 			area.explode()
 			enemy_died = true
@@ -486,7 +496,7 @@ func handle_enemy_body_collision(body: Node2D):
 	
 	var enemy_died = false
 	if body.has_method("take_damage"):
-		enemy_died = body.take_damage(_hit_damage(), {"source": "bullet", "penetrating": penetration_count > 0})
+		enemy_died = body.take_damage(_hit_damage(), {"source": "bullet", "penetrating": penetration_count > 0, "primary": is_primary_shot})
 	
 	if not enemy_died:
 		_maybe_inflict_status_effect(body)
@@ -517,7 +527,10 @@ func _maybe_inflict_status_effect(target) -> void:
 	if not target.has_method("apply_status_effect"):
 		return
 	if randf() < status_effect_chance:
-		target.apply_status_effect(status_effect_name, status_effect_data.duplicate())
+		var data := status_effect_data.duplicate()
+		if status_source != "" and not data.has("source"):
+			data["source"] = status_source
+		target.apply_status_effect(status_effect_name, data)
 
 func _enemy_blocks_pierce(target) -> bool:
 	"""Whether `target`'s current status (if any) means this hit shouldn't
@@ -548,9 +561,10 @@ func _release_pollen_cone(origin: Vector2, hit_enemy) -> void:
 			continue
 		if abs(cone_dir.angle_to(offset.normalized())) > half_angle_rad:
 			continue
-		other.apply_status_effect(status_effect_name, {})
+		other.apply_status_effect(status_effect_name, {"source": status_source} if status_source != "" else {})
 		var residue: Node2D = POLLEN_RESIDUE_SCRIPT.new()
 		residue.duration = POLLEN_RESIDUE_SCRIPT.DURATION * maxf(pollen_cone_residue_mult, 1.0)
+		residue.source_id = status_source
 		GameShell.game_root().add_child(residue)
 		residue.global_position = other.global_position
 
