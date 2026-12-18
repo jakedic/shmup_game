@@ -1204,8 +1204,8 @@ static func get_categories(powerup_id: String) -> Array:
 
 
 static func fits_box(powerup_id: String, box_type: String) -> bool:
-	"""Can this power-up go in an ability box of this type? "" = an untyped
-	box (box types off), which anything fits."""
+	"""Can this power-up go in an ability box of this type? "" = an Any
+	box (GameOptions.BOXES_ANY), which anything fits."""
 	if box_type == "":
 		return true
 	var cats := get_categories(powerup_id)

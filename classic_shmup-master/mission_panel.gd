@@ -37,6 +37,9 @@ const POP_TIME := 0.3
 const POP_SCALE := 1.8
 
 var _area := Rect2(0, 0, 100, 200)   # set by GameShell._layout()
+# highlight(): a pulsing gold outline around the box for this many seconds.
+const HIGHLIGHT_COLOR := Color(1.0, 0.85, 0.3)
+var _highlight_left := 0.0
 
 var _panel: PanelContainer
 var _rows: VBoxContainer
@@ -98,12 +101,31 @@ func clear() -> void:
 		_panel.visible = false
 
 
+func highlight(seconds: float) -> void:
+	"""Draw attention to the box (the medals message - BaseLevel
+	_show_medal_hint_once()): a pulsing gold outline for `seconds`."""
+	_highlight_left = seconds
+	queue_redraw()
+
+
+func _draw() -> void:
+	if _highlight_left <= 0.0 or not _panel or not _panel.visible:
+		return
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 1.5)
+	var c := HIGHLIGHT_COLOR
+	c.a = 0.45 + 0.55 * pulse
+	draw_rect(Rect2(_panel.position, _panel.size).grow(2.0 + pulse * 1.5), c, false, 2.0)
+
+
 func set_layout(area: Rect2) -> void:
 	_area = area
 	_fit()
 
 
 func _process(delta: float) -> void:
+	if _highlight_left > 0.0:
+		_highlight_left -= delta
+		queue_redraw()
 	for r in _row_nodes:
 		if r.pop_t < POP_TIME:
 			r.pop_t += delta

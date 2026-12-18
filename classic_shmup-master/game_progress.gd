@@ -67,6 +67,9 @@ const SAVE_PATH := "user://save_game.cfg"
 const SAVE_SECTION := "progress"
 
 var tutorial_seen: bool = false
+# The "complete challenges to earn medals" message has been shown (the first
+# level with missions - see BaseLevel._show_medal_hint_once()). New Game resets it.
+var medal_hint_seen: bool = false
 # Medals from completing level missions (levels/missions.gd). Kept across
 # runs; only New Game resets them.
 var medals: int = 0
@@ -238,6 +241,7 @@ func has_save() -> bool:
 func save_game() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value(SAVE_SECTION, "tutorial_seen", tutorial_seen)
+	cfg.set_value(SAVE_SECTION, "medal_hint_seen", medal_hint_seen)
 	cfg.set_value(SAVE_SECTION, "medals", medals)
 	cfg.set_value(SAVE_SECTION, "upgrades", upgrade_levels)
 	cfg.set_value(SAVE_SECTION, "requirements_done", completed_requirements)
@@ -250,6 +254,7 @@ func save_game() -> void:
 
 func load_game() -> void:
 	tutorial_seen = false
+	medal_hint_seen = false
 	medals = 0
 	upgrade_levels = {}
 	completed_requirements = []
@@ -260,6 +265,7 @@ func load_game() -> void:
 		upgrade_levels = cfg.get_value(SAVE_SECTION, "upgrades", {})
 		completed_requirements = cfg.get_value(SAVE_SECTION, "requirements_done", [])
 		tutorial_seen = bool(cfg.get_value(SAVE_SECTION, "tutorial_seen", false))
+		medal_hint_seen = bool(cfg.get_value(SAVE_SECTION, "medal_hint_seen", false))
 		medals = int(cfg.get_value(SAVE_SECTION, "medals", 0))
 	medals_changed.emit(medals)
 
@@ -273,6 +279,15 @@ func mark_tutorial_seen() -> void:
 	if TestOptions.launched_from_test_menu:
 		return
 	tutorial_seen = true
+	save_game()
+
+
+func mark_medal_hint_seen() -> void:
+	"""The medals message has been shown - never again (until New Game). Saved
+	right away."""
+	if medal_hint_seen:
+		return
+	medal_hint_seen = true
 	save_game()
 
 
@@ -327,6 +342,7 @@ func new_game() -> void:
 	(which opens on the tutorial's dialogue, where the player can choose to
 	play it or skip it)."""
 	tutorial_seen = false
+	medal_hint_seen = false
 	medals = 0
 	upgrade_levels = {}
 	# TEMPORARY (2026-12-10, for testing): New Game starts with these

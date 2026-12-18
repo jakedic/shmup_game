@@ -184,8 +184,7 @@ var _mission_panel: Control
 # area's left edge to the right edge of the window, covering the right side
 # panel - used by the shop. Reset on every scene change.
 var _wide_mode := false
-var _powerup_hud: Control   # left panel, above the portrait: one square per power-up (powerup_hud.gd)
-const POWERUP_HUD_ROWS := 4  # rows of power-up squares kept free above the portrait
+var _powerup_hud: Control   # left panel, above the portrait: ability boxes + this level's pickups (powerup_hud.gd)
 # Face of whoever is talking right now (null = the pilot's neutral face).
 # Shown whenever the portrait isn't busy showing the nervous "hit" face.
 var _portrait_override: Texture2D = null
@@ -402,6 +401,12 @@ func game_size() -> Vector2:
 func clear_missions() -> void:
 	if _mission_panel:
 		_mission_panel.clear()
+
+
+## Pulsing gold outline around the missions/medals box for `seconds`.
+func highlight_missions(seconds: float) -> void:
+	if _mission_panel:
+		_mission_panel.highlight(seconds)
 
 
 ## Turn a dialogue "portrait" value into a texture for the HUD portrait.
@@ -1148,18 +1153,17 @@ func _layout() -> void:
 	_fit_hud_piece(_portrait_frame, 0.0, side_w_left, PORTRAIT_MAX_WIDTH, bottom)
 	_fit_hud_piece(_stats_box, 0.0, side_w_right, STATS_BOX_MAX_WIDTH, bottom)
 
-	# Power-up squares (powerup_hud.gd): a strip right above the portrait,
-	# lined up with its left edge and as wide as it. Room for
-	# POWERUP_HUD_ROWS rows is always kept free. (The side dialogue box
+	# Power-up boxes (powerup_hud.gd - ability boxes + this level's pickups):
+	# the whole column above the portrait, lined up with its left edge and as
+	# wide as it; the boxes sit at the bottom of it. (The side dialogue box
 	# covers them while a line is up - see below.)
 	var portrait_w: float = _portrait_frame.size.x * _portrait_frame.scale.x
-	var powerup_strip_h: float = POWERUP_HUD_SCRIPT.height_for_rows(POWERUP_HUD_ROWS)
 	var powerup_strip_bottom: float = _portrait_frame.position.y - HUD_MARGIN
 	if _powerup_hud:
 		_powerup_hud.position = Vector2.ZERO
 		_powerup_hud.size = vis
-		_powerup_hud.set_layout(Rect2(_portrait_frame.position.x, powerup_strip_bottom - powerup_strip_h,
-			portrait_w, powerup_strip_h))
+		_powerup_hud.set_layout(Rect2(_portrait_frame.position.x, HUD_MARGIN,
+			portrait_w, maxf(powerup_strip_bottom - HUD_MARGIN, 20.0)))
 
 	# Dialogue: side box sits right above the portrait, drawn OVER the
 	# power-up squares while it's up (it's only there for a few seconds);

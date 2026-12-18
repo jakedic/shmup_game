@@ -187,7 +187,7 @@ func _mixed_drops_time_limit() -> float:
 # --- SHIP DROPS ---
 
 const SHIP_DROP_INTERVAL := 10.0     # seconds between ships
-const COLORED_SHIP_CHANCE := 0.10    # chance a ship is the full-color version instead of gray
+const COLORED_SHIP_CHANCE := 0.20    # chance a ship is the full-color version instead of gray
 const SHIP_DROP_LANE_MIN := 0.15     # how far across the top edge a ship can come in (0-1)
 const SHIP_DROP_LANE_MAX := 0.85
 

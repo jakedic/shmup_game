@@ -505,14 +505,14 @@ func _draw() -> void:
 	for b in _box_count():
 		var r := _slot_rect(b)
 		_draw_box(font, r, _box_id(b, false), false)
-		# Box number (and, with Box types on, the type it takes) in the gap under it.
+		# Box number and the type it takes ("Any" takes anything) in the gap under it.
 		var on_this := (area == Area.SLOTS and _cursor_box() == b) or picking_box == b
 		var btype := Stats.slot_type(b)
 		var n := str(b + 1)
 		var label_color: Color = gold if on_this else dim
 		var fs := 6
-		if btype != "":
-			n = "%d %s" % [b + 1, GameOptions.box_type_label(btype)]
+		if GameOptions.box_types_on():
+			n = "%d %s" % [b + 1, GameOptions.box_type_label(btype)]   # "" -> "Any"
 			fs = 5
 			if not on_this:
 				label_color = TYPE_COLORS.get(btype, dim)
@@ -658,7 +658,7 @@ func _info_text(rows: Array) -> String:
 				if bt != "":
 					return "Empty %s box - select it to fill it with a %s power-up." % [
 						GameOptions.box_type_label(bt, false), GameOptions.box_type_label(bt, false).to_lower()]
-				return "Empty box - select it to fill it."
+				return "Empty Any box - select it to fill it with any power-up."
 	if id == "":
 		return ""
 	var hp := PlayerPowerUps.get_powerup_by_id(id)
@@ -670,7 +670,8 @@ func _info_text(rows: Array) -> String:
 		var fits: PackedStringArray = []
 		for c in PlayerPowerUps.get_categories(id):
 			fits.append(GameOptions.box_type_label(c, false))
-		text += "  Fits: " + (", ".join(fits) if not fits.is_empty() else "any box") + "."
+		fits.append("Any")
+		text += "  Fits: " + ", ".join(fits) + " boxes."
 	if mod_of >= 0:
 		text = "Modifying box %d. " % (mod_of + 1) + text
 	return text

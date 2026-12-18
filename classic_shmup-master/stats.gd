@@ -614,9 +614,11 @@ var level_new_pickups: Array = []
 
 
 func _track_new_level_pickup(powerup_id: String) -> void:
+	# Always tracked (the side panel's THIS LEVEL boxes - powerup_hud.gd);
+	# only trimmed with the option on.
+	level_new_pickups.append(powerup_id)
 	if not GameOptions.is_on(GameOptions.LAST_3_PER_LEVEL):
 		return
-	level_new_pickups.append(powerup_id)
 	while level_new_pickups.size() > GameOptions.LEVEL_KEEP_COUNT:
 		_drop_level_powerup(String(level_new_pickups.pop_front()))
 

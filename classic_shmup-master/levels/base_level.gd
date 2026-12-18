@@ -1255,6 +1255,25 @@ func _start_missions() -> void:
 	if not Stats.powerup_collected.is_connected(_on_mission_powerup_collected):
 		Stats.powerup_collected.connect(_on_mission_powerup_collected)
 	_refresh_missions()
+	_show_medal_hint_once()   # not awaited - waits a moment, then shows it
+
+
+# The first time the player is in a level with missions (any level but the
+# tutorial), point out the medals box in the top right. Once per save - New
+# Game shows it again (GameProgress.medal_hint_seen).
+const MEDAL_HINT_DELAY := 1.0   # seconds into the level (pause-aware)
+const MEDAL_HINT_HIGHLIGHT := 5.0
+const MEDAL_HINT_TEXT := "See the medals in the top right? Complete challenges to earn medals, which can be spent on permanent upgrades after each run."
+
+func _show_medal_hint_once() -> void:
+	if missions.is_empty() or GameProgress.medal_hint_seen:
+		return
+	GameProgress.mark_medal_hint_seen()
+	await wait(MEDAL_HINT_DELAY)
+	if not is_inside_tree() or not playing:
+		return
+	GameShell.highlight_missions(MEDAL_HINT_HIGHLIGHT)
+	await talk(MEDAL_HINT_TEXT)
 
 
 func _refresh_missions() -> void:
