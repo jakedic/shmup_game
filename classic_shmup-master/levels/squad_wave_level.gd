@@ -115,6 +115,9 @@
 #   armor                    - OPTIONAL - armor points, shown as a gray
 #                              outline (1 = thin, 2 = thick). Each point
 #                              ignores 1 damage per hit. See base_enemy.gd.
+#   group                    - OPTIONAL - node group to put it in, so a wave
+#                              can find it later (e.g. to wait until it's
+#                              some way down the screen).
 #   stop_percent             - OPTIONAL - stop this far down the screen
 #                              (0.0 top - 1.0 bottom, e.g. 0.33 = a third of
 #                              the way) and stay there until shot or absorbed.
@@ -127,6 +130,23 @@
 #   end_side/end_percent     - sets its direction (it keeps going until it's
 #                              off-screen). Defaults to the bottom edge, at
 #                              the same percent as the start.
+#
+# ----- spawn_hive_shielded_wave(config) -----
+# A hive enemy (spawn_hive_wave()'s slow march) with a row of astroids
+# starting just in front of it. The astroids drift straight ahead at a steady
+# speed - they don't stop when the hive stops, so the gap grows as it goes.
+#   start_side/start_percent/end_side/end_percent/enemy - same as
+#                    spawn_hive_wave() (no start_delay - space them out with
+#                    `await wait(...)` instead)
+#   shield_enemy   - OPTIONAL - the astroid scene, default ASTROID_SMALL
+#   shield_count   - OPTIONAL - how many astroids in the row, default 3
+#   shield_spacing - OPTIONAL - px between them, default 18
+#   shield_distance- OPTIONAL - px in front of the hive they start, default 36
+#   shield_speed   - OPTIONAL - px/s they drift, default 40 (the hive's creep speed)
+#   shield_curve_radius - OPTIONAL - curve the row around the hive: the
+#                    astroids sit on an arc of this radius (px) whose middle
+#                    is shield_distance ahead. Bigger = flatter. Default 0 =
+#                    a straight row.
 #
 # ----- spawn_hive_squad_wave(config) - see enemies/hive_squad.gd -----
 # Two hive enemies side by side that merge a third and two thirds of the way
@@ -412,6 +432,8 @@ func spawn_drift_wave(config: Dictionary) -> void:
 		astroid_config["armor"] = config["armor"]
 	if config.has("stop_percent"):
 		astroid_config["hold_at_y"] = get_viewport_rect().size.y * float(config["stop_percent"])
+	if config.has("group"):
+		astroid_config["group"] = config["group"]
 	var start_delay: float = config.get("start_delay", 0.0)
 	if start_delay <= 0.0:
 		spawn_astroid(astroid_config)
@@ -430,12 +452,17 @@ func _spawn_delayed_drift(astroid_config: Dictionary) -> void:
 
 
 # ----- spawn_bee_2_wave(config) - see enemies/enemy_bee_2.gd -----
-# One bee enemy 2. It moves itself: glides in from the top edge, darts around
-# the back of the screen, then charges and fires stingers at the player
-# (3rd attack: dashes through its reticle and off screen).
+# One bee enemy 2. It moves itself: glides in from the edge, darts around its
+# zone (the back of the screen unless zone_top/zone_bottom say otherwise),
+# then charges and fires stingers at the player (3rd attack: dashes through
+# its reticle and off screen).
 #   enemy         - OPTIONAL - defaults to ENEMY_BEE_2
-#   start_percent - OPTIONAL - where along the top edge it comes in (0-1),
+#   start_side    - OPTIONAL - Side it comes in from, default Side.TOP
+#   start_percent - OPTIONAL - where along that edge it comes in (0-1),
 #                   default LANE_CENTER
+#   zone_top      - OPTIONAL - top of the band it moves around in (0-1 down
+#                   the screen), default 0.08
+#   zone_bottom   - OPTIONAL - bottom of that band, default 0.32
 # Returns the bee (it frees itself when it's killed or dashes off screen).
 func spawn_bee_2_wave(config: Dictionary) -> Node2D:
 	var scene: PackedScene = config.get("enemy", ENEMY_BEE_2)
@@ -444,8 +471,39 @@ func spawn_bee_2_wave(config: Dictionary) -> Node2D:
 	if bee.has_signal("died"):
 		bee.died.connect(_on_enemy_died)
 	note_spawn(0.0)
-	bee.begin(_side_point(Side.TOP, config.get("start_percent", LANE_CENTER)))
+	bee.zone_top = config.get("zone_top", bee.zone_top)
+	bee.zone_bottom = config.get("zone_bottom", bee.zone_bottom)
+	bee.begin(_side_point(config.get("start_side", Side.TOP), config.get("start_percent", LANE_CENTER)))
 	return bee
+
+
+# ----- spawn_bee_2_squad_wave(config) - see SQUADS in enemies/enemy_bee_2.gd -----
+# A line of bee 2s. The leader runs the normal bee 2 pattern and the rest
+# trail behind it (invincible while moving), pile up on it when it stops,
+# fire one stinger each in a quick volley, and dash in a line at the end. If
+# the leader dies, the next one in line takes over.
+#   squad_size    - OPTIONAL - how many bees, default 3
+#   (plus every option spawn_bee_2_wave() takes)
+# Returns the leader.
+func spawn_bee_2_squad_wave(config: Dictionary) -> Node2D:
+	var scene: PackedScene = config.get("enemy", ENEMY_BEE_2)
+	var from := _side_point(config.get("start_side", Side.TOP), config.get("start_percent", LANE_CENTER))
+	var leader = null
+	for i in config.get("squad_size", 3):
+		var bee = scene.instantiate()
+		add_child(bee)
+		if bee.has_signal("died"):
+			bee.died.connect(_on_enemy_died)
+		note_spawn(0.0)
+		bee.zone_top = config.get("zone_top", bee.zone_top)
+		bee.zone_bottom = config.get("zone_bottom", bee.zone_bottom)
+		if leader == null:
+			leader = bee
+		else:
+			leader.squad_followers.append(bee)
+			bee.begin_follow(leader, from)
+	leader.begin(from)
+	return leader
 
 
 # ===== ASTROID FORMATIONS =====
@@ -463,6 +521,8 @@ const FORMATION_ENTRY_MARGIN := 24.0
 #   speed       - OPTIONAL - px/s, default 55
 #   spacing     - OPTIONAL - px between astroids in the wall, default 18
 #   start_delay - OPTIONAL - seconds before the wall starts coming in
+#   curve       - OPTIONAL - px the middle of the wall bows out ahead of its
+#                 ends (a gentle arc instead of a straight line), default 0
 func spawn_diagonal_astroid_wall(config: Dictionary) -> void:
 	var size: Vector2 = get_viewport_rect().size
 	var corner_points := {
@@ -483,11 +543,14 @@ func spawn_diagonal_astroid_wall(config: Dictionary) -> void:
 	var speed: float = config.get("speed", 55.0)
 	var spacing: float = config.get("spacing", 18.0)
 	var start_delay: float = config.get("start_delay", 0.0)
-	var wall_center: Vector2 = from - dir * 40.0   # start just behind the corner
+	var curve: float = config.get("curve", 0.0)
+	var wall_center: Vector2 = from - dir * (40.0 + maxf(curve, 0.0))   # start just behind the corner
 	var count := int(ceil(half_width * 2.0 / spacing)) + 1
 	for i in count:
 		var offset: float = -half_width + i * spacing
-		_spawn_astroid_on_path(scene, wall_center + along * offset, dir * speed, start_delay)
+		# Curve: the middle sits `curve` px ahead, easing back to 0 at the ends.
+		var bow: float = curve * (1.0 - pow(offset / half_width, 2.0))
+		_spawn_astroid_on_path(scene, wall_center + along * offset + dir * bow, dir * speed, start_delay)
 
 
 # A big ring of astroids that falls down the screen in one piece. It's wider
@@ -575,14 +638,39 @@ func spawn_hive_wave(config: Dictionary) -> void:
 	)
 
 
-func spawn_hive_squad_wave(config: Dictionary) -> void:
-	"""Spawn a two-enemy hive squad (see enemies/hive_squad.gd) via
-	BaseLevel.spawn_hive_squad(), from a labeled config - see the field list
-	in the header comment above."""
+func spawn_hive_shielded_wave(config: Dictionary) -> HiveSolo:
+	"""A hive enemy with a row of astroids drifting ahead of it - see
+	spawn_hive_shielded_wave(config)'s field list in the header comment."""
 	var start_percent: float = config.get("start_percent", LANE_CENTER)
 	var start_pos: Vector2 = _side_point(config.get("start_side", Side.TOP), start_percent)
 	var end_pos: Vector2 = _side_point(config.get("end_side", Side.BOTTOM), config.get("end_percent", start_percent))
-	spawn_hive_squad(
+	var solo := spawn_hive_solo(config.get("enemy", fallback_enemy), start_pos, end_pos, 0.0)
+	var dir: Vector2 = (end_pos - start_pos).normalized()
+	var across := Vector2(-dir.y, dir.x)   # the row runs across the hive's path
+	var count: int = config.get("shield_count", 3)
+	var spacing: float = config.get("shield_spacing", 18.0)
+	var distance: float = config.get("shield_distance", 36.0)
+	var curve_radius: float = config.get("shield_curve_radius", 0.0)
+	for i in count:
+		var slot: float = i - (count - 1) * 0.5
+		var pos: Vector2 = start_pos + dir * distance + across * spacing * slot
+		if curve_radius > 0.0:
+			# On an arc around a point behind the row's middle, spaced `spacing` apart along it.
+			var arc_center: Vector2 = start_pos + dir * (distance - curve_radius)
+			pos = arc_center + dir.rotated(spacing * slot / curve_radius) * curve_radius
+		spawn_astroid({"scene": config.get("shield_enemy", ASTROID_SMALL), "start": pos,
+			"end": pos + dir, "speed": config.get("shield_speed", 40.0)})
+	return solo
+
+
+func spawn_hive_squad_wave(config: Dictionary) -> HiveSquad:
+	"""Spawn a two-enemy hive squad (see enemies/hive_squad.gd) via
+	BaseLevel.spawn_hive_squad(), from a labeled config - see the field list
+	in the header comment above. Returns the squad."""
+	var start_percent: float = config.get("start_percent", LANE_CENTER)
+	var start_pos: Vector2 = _side_point(config.get("start_side", Side.TOP), start_percent)
+	var end_pos: Vector2 = _side_point(config.get("end_side", Side.BOTTOM), config.get("end_percent", start_percent))
+	return spawn_hive_squad(
 		config.get("enemy", fallback_enemy),
 		start_pos,
 		end_pos,

@@ -1475,6 +1475,11 @@ func _on_test_powerups_given(picks: Array) -> void:
 			PlayerPowerUps.remove_for_test(pick["id"])
 		else:
 			PlayerPowerUps.set_level_for_test(pick["id"], pick["level"])
+	# Test picks are kept for the run, so they're in the Abilities menu. With
+	# "Limit active abilities" on, each one goes into a free box if there is
+	# one; the rest wait in the menu's list (switched off) until you place them.
+	if GameOptions.is_on(GameOptions.ACTIVE_LIMIT):
+		Stats.sync_active_slots()
 	# Only removals = no popups to dismiss, so go back to the pause menu
 	# (where the squares on the left now show what's left).
 	if not is_powerup_popup_active:

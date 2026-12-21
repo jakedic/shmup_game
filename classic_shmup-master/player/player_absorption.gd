@@ -340,4 +340,6 @@ static func on_bubble_shot(player: Player) -> void:
 	# Optional: Visual feedback
 	player.modulate = Color(0.8, 0.9, 1.0, 1.0)
 	var timer = player.get_tree().create_timer(0.1)
-	timer.timeout.connect(func(): player.modulate = player.player_color)
+	timer.timeout.connect(func():
+		if is_instance_valid(player):   # the level may have ended (player freed) meanwhile
+			player.modulate = player.player_color)

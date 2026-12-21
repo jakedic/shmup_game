@@ -538,21 +538,22 @@ func carry_owned_level_ups() -> Array:
 func set_leveled_powerup_level(powerup_id: String, level: int) -> void:
 	"""TEST TOOL (the pause menu's Test: Power-ups picker): put a leveled
 	power-up at exactly `level` (1..max) right now, up or down, instead of
-	+1. Uses this level's pickups to make up the difference over the run
-	level (lowering the run level if it's above `level`). Pops up the info
-	screen like a normal pickup. Use PlayerPowerUps.set_level_for_test()."""
+	+1. It's KEPT FOR THE RUN at that level (since 2026-12-20 - before, it
+	was only for this level), so it shows up in the Abilities menu and can
+	be put in a box. Pops up the info screen like a normal pickup. Use
+	PlayerPowerUps.set_level_for_test()."""
 	var max_level := PlayerPowerUps.get_max_level_for_id(powerup_id)
 	level = clampi(level, 1, max_level)
-	var run_level := int(leveled_run_levels.get(powerup_id, 0))
-	if run_level > level:
-		leveled_run_levels[powerup_id] = level
-		run_level = level
-	leveled_level_levels[powerup_id] = level - run_level
-	if not collected_powerups.has(powerup_id):
-		collected_powerups.append(powerup_id)
+	var new_to_run := get_run_powerup_level(powerup_id) == 0
+	leveled_run_levels[powerup_id] = level
+	leveled_level_levels.erase(powerup_id)   # the run level is the whole level now
+	if not chosen_run_powerups.has(powerup_id):
+		chosen_run_powerups.append(powerup_id)
 	recompute_all()
 	powerup_levels_changed.emit()
 	powerup_collected.emit(powerup_id)
+	if new_to_run:
+		_on_new_run_powerup()   # into the first free ability box, if there is one
 
 
 func remove_powerup_completely(powerup_id: String) -> void:
@@ -611,6 +612,9 @@ func count_powerup_copies(powerup_id: String) -> int:
 # (its levels from this level, and it's no longer offered at the end of the
 # level). Cleared with clear_level_modifiers().
 var level_new_pickups: Array = []
+# Pharmacutical Petals (status_effects/seeded_status.gd BloomPetal): its petals
+# picked up this level - every 20 is +1 max health. Reset each level.
+var level_petals_collected: int = 0
 
 
 func _track_new_level_pickup(powerup_id: String) -> void:
@@ -1119,6 +1123,7 @@ func clear_level_modifiers():
 	level_modifiers.clear()
 	collected_powerups.clear()
 	level_new_pickups.clear()
+	level_petals_collected = 0
 	var had_leveled := not leveled_level_levels.is_empty()
 	leveled_level_levels.clear()
 	if had_leveled:

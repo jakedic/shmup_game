@@ -39,6 +39,12 @@ const TIMER_NAME := "SeededTimer"
 const VISUAL_NAME := "SeededRoots"
 const META_SECONDS := "seed_seconds"     # how long this seed lasts (= bloom damage x1)
 const META_LASER := "seed_laser_hit"     # a laser hit it while seeded (Photosynthesis)
+# Nourishing Nutrients only boosts a bloom on an enemy with no other enemy
+# this close: 60% of the jump-pop blast radius (bubble.gd: 80 x 0.9 = 72px).
+const NOURISHING_ALONE_RADIUS := 43.2
+# Pharmacutical Petals: every this many of its petals picked up in a level
+# gives +1 max health for the run.
+const PETALS_FOR_MAX_HEALTH := 20
 
 const FLOWER_TEXTURE := preload("res://Art assets/Player assets and transformations/Flower.png")
 const FLOWER_REGION := Rect2(1010, 627, 807, 805)   # same crop as the flower enemy
@@ -90,12 +96,14 @@ func on_remove(enemy: BaseEnemy) -> void:
 			node.queue_free()
 
 
-static func bloom_damage(seconds: float, laser_hit: bool, source: String = "") -> float:
-	"""BLOOM_DAMAGE_PER_SECOND x seconds seeded x Nourishing Nutrients x
+static func bloom_damage(seconds: float, laser_hit: bool, source: String = "", alone: bool = true) -> float:
+	"""BLOOM_DAMAGE_PER_SECOND x seconds seeded x Nourishing Nutrients (only
+	when `alone` - no other enemy within NOURISHING_ALONE_RADIUS) x
 	Photosynthesis (if a laser hit it) - the alterations on the ability that
 	seeded it (or the old retired power-up stats)."""
-	var growth: float = maxf(float(Stats.get_stat("seed", "bloom_damage_mult")),
-		PowerAlterations.value(source, "nourishing_nutrients", 1.0))
+	var growth: float = float(Stats.get_stat("seed", "bloom_damage_mult"))
+	if alone:
+		growth = maxf(growth, PowerAlterations.value(source, "nourishing_nutrients", 1.0))
 	var dmg := BLOOM_DAMAGE_PER_SECOND * seconds * growth
 	if laser_hit:
 		dmg *= maxf(float(Stats.get_stat("seed", "laser_bloom_mult")),
@@ -114,12 +122,34 @@ func _bloom(enemy: BaseEnemy) -> void:
 		return
 	var pos: Vector2 = enemy.global_position
 	spawn_bloom_visual(pos)
-	var dmg := PlayerPowerUps.whole_damage("bloom", bloom_damage(seconds, laser_hit, source))
+	var photo := laser_hit and maxf(float(Stats.get_stat("seed", "laser_bloom_mult")),
+		PowerAlterations.value(source, "photosynthesis", 1.0)) > 1.0
+	if photo:
+		spawn_photo_burst(pos)   # Photosynthesis: a small explosion marks the extra damage
+	var dmg := PlayerPowerUps.whole_damage("bloom", bloom_damage(seconds, laser_hit, source, _is_alone(enemy)))
 	if dmg <= 0:
 		return
 	var died: bool = enemy.take_damage(dmg, {"source": "bloom"})
 	if died:
 		spawn_petal(pos, source)
+
+
+static func _is_alone(enemy: BaseEnemy) -> bool:
+	"""No other living enemy within NOURISHING_ALONE_RADIUS (Nourishing Nutrients)."""
+	for e in enemy.get_tree().get_nodes_in_group("enemies"):
+		if e == enemy or not is_instance_valid(e) or not (e is Node2D):
+			continue
+		if "is_alive" in e and not e.is_alive:
+			continue
+		if enemy.global_position.distance_to(e.global_position) <= NOURISHING_ALONE_RADIUS:
+			return false
+	return true
+
+
+static func spawn_photo_burst(pos: Vector2) -> void:
+	var b := PhotoBurst.new()
+	GameShell.game_root().add_child(b)
+	b.global_position = pos
 
 
 static func spawn_bloom_visual(pos: Vector2) -> void:
@@ -137,6 +167,7 @@ static func spawn_petal(pos: Vector2, source: String = "") -> void:
 	# ability that seeded the enemy.
 	p.heal_amount = maxf(float(Stats.get_stat("seed", "petal_heal")),
 		PowerAlterations.value(source, "pharmacutical_petals", 0.0))
+	p.counts_for_max_health = PowerAlterations.level(source, "pharmacutical_petals") > 0
 	GameShell.game_root().add_child(p)
 	p.global_position = pos
 
@@ -210,6 +241,7 @@ class BloomPetal extends Node2D:
 	const EDGE_COLOR := Color(1.0, 0.75, 0.9, 0.95)
 
 	var heal_amount := 1.0   # set by spawn_petal()
+	var counts_for_max_health := false   # Pharmacutical Petals - see _on_picked_up()
 	var _t := 0.0
 	var _base_x := NAN   # set on the first frame, once it's been placed
 
@@ -234,9 +266,20 @@ class BloomPetal extends Node2D:
 			var heal := PlayerPowerUps.whole_damage("petal_heal", heal_amount)
 			if heal > 0 and player is Player:
 				PlayerHealth.heal(player, heal)
+			if counts_for_max_health:
+				_count_for_max_health()
 			queue_free()
 			return
 		queue_redraw()
+
+	func _count_for_max_health() -> void:
+		"""Pharmacutical Petals: every 20 of its petals picked up this level
+		(Stats.level_petals_collected, reset each level) = +1 max health for
+		the rest of the run (added to current health too - player.gd)."""
+		Stats.level_petals_collected += 1
+		if Stats.level_petals_collected % 20 == 0:
+			Stats.add_run_modifier("petal_max_health_%d" % Time.get_ticks_usec(),
+				{"player": {"max_shield": {"op": "add", "value": 1.0}}})
 
 	func _draw() -> void:
 		var pts := PackedVector2Array()
@@ -246,3 +289,27 @@ class BloomPetal extends Node2D:
 		draw_colored_polygon(pts, PETAL_COLOR)
 		pts.append(pts[0])
 		draw_polyline(pts, EDGE_COLOR, 0.8)
+
+
+## Photosynthesis: a small burst where a laser-boosted bloom goes off - a
+## quick expanding ring and flash in the flower's colors.
+class PhotoBurst extends Node2D:
+	const LIFE := 0.3
+	const MAX_R := 11.0
+	var _t := 0.0
+
+	func _ready() -> void:
+		z_index = 3
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= LIFE:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var k := _t / LIFE
+		var a := 1.0 - k
+		draw_circle(Vector2.ZERO, MAX_R * 0.6 * (1.0 - k * 0.5), Color(1.0, 0.95, 0.6, 0.55 * a))
+		draw_arc(Vector2.ZERO, MAX_R * (0.3 + 0.7 * k), 0.0, TAU, 20, Color(1.0, 0.6, 0.85, a), 2.0)

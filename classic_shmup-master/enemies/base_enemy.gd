@@ -204,7 +204,42 @@ func custom_spawn_complete():
 ## sets it to 0.6 - status_effects/sticky_status.gd). Everything that moves
 ## an enemy scales its frame time by this: this script's own _process()
 ## below, and the solo/squad controllers that move enemies from outside.
-var move_speed_mult: float = 1.0
+## Reading it also takes the slowest active "temporary slow" into account
+## (apply_temp_slow() - pollen patches with Pervasive Powder, Extra Sticky
+## spreading to enemies near a sticky one), which their sources refresh every
+## frame while they apply.
+var _own_move_mult: float = 1.0
+var _temp_slows: Dictionary = {}   # key -> [mult, expires (msec)]
+var move_speed_mult: float = 1.0:
+	get:
+		var m := _own_move_mult
+		if not _temp_slows.is_empty():
+			var now := Time.get_ticks_msec()
+			for key in _temp_slows.keys():
+				var e: Array = _temp_slows[key]
+				if now > int(e[1]):
+					_temp_slows.erase(key)
+				else:
+					m = minf(m, float(e[0]))
+		return m
+	set(value):
+		_own_move_mult = value
+
+const TEMP_SLOW_HOLD := 0.15   # seconds a temporary slow lasts after its last refresh
+
+
+func apply_temp_slow(key: String, mult: float, seconds: float = TEMP_SLOW_HOLD) -> void:
+	"""Slow this enemy to `mult` (e.g. 0.8 = 20% slower) for `seconds`;
+	call every frame to keep it on. Slows don't stack - the slowest wins
+	(with Sticky's too)."""
+	_temp_slows[key] = [mult, Time.get_ticks_msec() + int(seconds * 1000.0)]
+
+
+## Debilitating Dust (status_effects/pollinated_status.gd): the first hit on
+## an enemy after it's newly pollinated by an ability with that alteration
+## does DUST_FIRST_HIT_BONUS extra (averaged - enemy health is whole numbers).
+const DUST_FIRST_HIT_META := "dust_first_hit"
+const DUST_FIRST_HIT_BONUS := 0.5
 
 
 ## True for boss pieces (BossPart, the bee miniboss). Sticky slows bosses
@@ -369,6 +404,11 @@ func take_damage(damage_amount: int = 1, context: Dictionary = {}) -> bool:
 			_susceptibility_carry -= 1.0
 			whole += 1
 		damage_amount = whole
+
+	# Debilitating Dust: the first hit after being pollinated does +0.5.
+	if has_meta(DUST_FIRST_HIT_META) and damage_amount > 0:
+		remove_meta(DUST_FIRST_HIT_META)
+		damage_amount += PlayerPowerUps.whole_damage("dust_first_hit", DUST_FIRST_HIT_BONUS)
 
 	# Multiplier points for the damage actually dealt - overkill past the
 	# enemy's remaining health doesn't count. See base_level.gd's multiplier

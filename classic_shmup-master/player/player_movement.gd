@@ -346,6 +346,8 @@ static func _spawn_landing_shockwave(player: Player) -> void:
 	# PlayerPowerUps.whole_damage().
 	wave.damage = PlayerPowerUps.whole_damage("jump_landing", float(Stats.get_stat("player", "jump_damage")))
 	wave.max_radius = float(Stats.get_stat("player", "jump_shockwave_radius"))
+	# Dispersal Dive (white): seed what the shockwave reaches, before it hits.
+	PlayerSeedPowers.seed_with_landing_shockwave(player, wave.max_radius)
 	parent.add_child(wave)
 	wave.global_position = player.global_position
 	for area in player.get_overlapping_areas():

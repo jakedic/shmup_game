@@ -23,7 +23,13 @@
 #
 # The hooks below (hive_path_overrides / hive_jitter_started /
 # hive_jitter_ended) are called by HiveSolo - see "Enemy hooks" in
-# enemies/hive_solo.gd. In a HiveSquad it still fires the normal walls.
+# enemies/hive_solo.gd. A HiveSquad of hive enemy 2s calls the same jitter
+# hooks on ONE member when the pair merges (enemies/hive_squad.gd), setting
+# swarm_size_mult first - so the pair gathers one swarm, 40% bigger while both
+# hives are alive, and fires it at the player instead of the wall volley. The
+# squad also uses hive_facing() for both hives, and turns the other hive with
+# it (squad_aim_start() / squad_aim_fired()), so the pair faces the player
+# while the swarm gathers and points where it fired, like a single one.
 #
 # Scene: enemies/enemy_hive_2.tscn (inherits enemies/enemy_hive.tscn).
 # Note: until get_enemy_type() is overridden here, absorbing one gives the
@@ -42,6 +48,7 @@ const TURN_SPEED := 8.0        # higher = snappier turn
 const AIM_HOLD_TIME := 0.5     # seconds it keeps pointing where it fired before turning back
 
 var _swarm = null   # hive2_swarm.gd while it's circling
+var swarm_size_mult := 1.0   # size of the next swarm (HiveSquad sets 1.4 when both hives merge)
 var _tracking := false          # gathering - turning to follow the player
 var _aim_hold := 0.0            # after firing - still pointing along the launch
 var _launch_rotation := 0.0
@@ -70,6 +77,7 @@ func hive_jitter_started(_dir: Vector2) -> void:
 	_drop_swarm()
 	_tracking = true
 	_swarm = Hive2Swarm.new()
+	_swarm.size_mult = swarm_size_mult
 	GameShell.game_root().add_child(_swarm)
 	_swarm.follow(self)
 
@@ -105,6 +113,20 @@ func hive_facing(default_rotation: float, delta: float) -> float:
 		want = _launch_rotation
 	_rot = lerp_angle(_rot, want, 1.0 - exp(-TURN_SPEED * delta))
 	return _rot
+
+
+## HiveSquad: the hive that ISN'T gathering the swarm turns to follow the
+## player along with the one that is...
+func squad_aim_start() -> void:
+	_tracking = true
+
+
+## ...then points where the swarm went (`aim_rotation`) for AIM_HOLD_TIME
+## before turning back.
+func squad_aim_fired(aim_rotation: float) -> void:
+	_tracking = false
+	_launch_rotation = aim_rotation
+	_aim_hold = AIM_HOLD_TIME
 
 
 ## Direction from `from` to the middle of the player's ship body, or null if

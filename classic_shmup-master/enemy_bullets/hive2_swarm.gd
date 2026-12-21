@@ -15,6 +15,15 @@
 # Touching the swarm (either phase) hurts the player, but the swarm keeps
 # going - it isn't used up. Staying inside it hurts again every REHIT_TIME. Player bullets pass straight through it.
 # Built entirely in code (no .tscn) - add it with Hive2Swarm.new().
+# DRAWING (2026-12-20, for frame rate): every fly is one copy of a tiny
+# glowing-dot image (_dot_texture(), made once and shared) in a
+# MultiMeshInstance2D, so a whole swarm is ONE draw call instead of two
+# draw_circle() calls per fly. Each frame _update_flies() works out where
+# every fly is (same orbit/wobble/buzz math as before) and hands all the
+# positions over in one go (MultiMesh.buffer).
+# size_mult (set before adding it to the tree) scales the whole circle - its
+# radius, hit area and number of flies (same density) - e.g. 1.4 for the
+# bigger swarm a pair of hive enemy 2s makes together (enemies/hive_squad.gd).
 extends EnemyBullet
 
 # ----- Look -----
@@ -37,6 +46,8 @@ const REHIT_TIME := 1.0        # seconds between hits while the player stays ins
 
 enum Phase { GATHER, LAUNCH, DISPERSE }
 
+var size_mult := 1.0   # set before adding to the tree - see the header
+
 var _phase: int = Phase.GATHER
 var _hive: Node2D = null
 var _t := 0.0
@@ -45,6 +56,13 @@ var _fade := 1.0
 var _flies: Array[Vector4] = []   # per fly: angle, orbit speed, wobble phase, wobble speed
 var _orbits: Array[float] = []    # per fly: its distance from the center (0 - RING_RADIUS)
 var _rehit := 0.0
+var _mm: MultiMesh                  # one instance per fly
+var _mm_node: MultiMeshInstance2D
+var _buffer := PackedFloat32Array() # 8 floats per fly (a 2D transform) - see _update_flies()
+
+const DOT_QUAD_SIZE := (FLY_RADIUS + 0.7) * 2.0 + 0.6   # px - the dot image's size on screen (glow + a soft edge)
+const DOT_TEXTURE_PX := 8                                # the dot image's own resolution
+static var _dot_tex: Texture2D = null
 
 
 func _ready():
@@ -57,17 +75,52 @@ func _ready():
 	add_to_group("enemy_bullet")
 	z_index = 3
 	var shape := CircleShape2D.new()
-	shape.radius = HIT_RADIUS
+	shape.radius = HIT_RADIUS * size_mult
 	var col := CollisionShape2D.new()
 	col.shape = shape
 	add_child(col)
 	area_entered.connect(_on_area_entered)
-	for i in FLY_COUNT:
+	var fly_count := int(round(FLY_COUNT * size_mult * size_mult))   # same density over the bigger disc
+	for i in fly_count:
 		# sqrt spreads them evenly over the disc instead of bunching in the middle
-		_orbits.append(sqrt(randf_range(0.02, 1.0)) * RING_RADIUS)
-		_flies.append(Vector4(TAU * i / FLY_COUNT + randf_range(-0.2, 0.2),
+		_orbits.append(sqrt(randf_range(0.02, 1.0)) * RING_RADIUS * size_mult)
+		_flies.append(Vector4(TAU * i / fly_count + randf_range(-0.2, 0.2),
 			randf_range(ORBIT_SPEED_MIN, ORBIT_SPEED_MAX) * (1.0 if randf() < 0.75 else -1.0),
 			randf() * TAU, randf_range(5.0, 9.0)))
+	# All the flies, drawn in one go.
+	var quad := QuadMesh.new()
+	quad.size = Vector2(DOT_QUAD_SIZE, DOT_QUAD_SIZE)
+	_mm = MultiMesh.new()
+	_mm.transform_format = MultiMesh.TRANSFORM_2D
+	_mm.mesh = quad
+	_mm.instance_count = fly_count
+	_mm_node = MultiMeshInstance2D.new()
+	_mm_node.multimesh = _mm
+	_mm_node.texture = _dot_texture()
+	add_child(_mm_node)
+	_buffer.resize(fly_count * 8)
+	_update_flies()
+
+
+## The tiny fly image every fly uses: a near-black dot (FLY_RADIUS) with a
+## faint warm halo around it (0.7px wider), like the old two draw_circle()
+## calls. Made once and shared by every swarm.
+static func _dot_texture() -> Texture2D:
+	if _dot_tex != null:
+		return _dot_tex
+	var n := DOT_TEXTURE_PX
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var texel := DOT_QUAD_SIZE / float(n)   # px on screen per image pixel
+	for y in n:
+		for x in n:
+			var d := Vector2((x + 0.5) * texel - DOT_QUAD_SIZE * 0.5, (y + 0.5) * texel - DOT_QUAD_SIZE * 0.5).length()
+			# Halo, then the dot on top - each with a soft edge about one image pixel wide.
+			var glow_a := clampf((FLY_RADIUS + 0.7 + texel * 0.5 - d) / texel, 0.0, 1.0) * FLY_GLOW.a
+			var dot_a := clampf((FLY_RADIUS + texel * 0.5 - d) / texel, 0.0, 1.0)
+			var c := Color(FLY_GLOW, glow_a).blend(Color(FLY_COLOR, dot_a))
+			img.set_pixel(x, y, c)
+	_dot_tex = ImageTexture.create_from_image(img)
+	return _dot_tex
 
 
 ## Start circling `hive` (call right after adding it to the tree).
@@ -106,7 +159,7 @@ func _process(delta: float) -> void:
 				if area.name == "Player":
 					_hit_player(area)
 	_spread = minf(_spread + delta / SPREAD_TIME, 1.0)
-	queue_redraw()
+	_update_flies()
 	match _phase:
 		Phase.GATHER:
 			if is_instance_valid(_hive) and _hive.is_inside_tree():
@@ -116,7 +169,7 @@ func _process(delta: float) -> void:
 		Phase.LAUNCH:
 			super._process(delta)   # EnemyBullet movement / max distance
 			var size := get_viewport_rect().size
-			var m := RING_RADIUS + 8.0
+			var m := RING_RADIUS * size_mult + 8.0
 			if position.x < -m or position.x > size.x + m or position.y < -m or position.y > size.y + m:
 				queue_free()
 		Phase.DISPERSE:
@@ -147,7 +200,12 @@ func handle_player_bullet_collision(_area: Area2D) -> void:
 	pass
 
 
-func _draw() -> void:
+## Where every fly is this frame (same math as the old _draw()), handed to
+## the MultiMesh in one go. A 2D transform in MultiMesh.buffer is 8 floats:
+## x.x, y.x, 0, origin.x, x.y, y.y, 0, origin.y.
+func _update_flies() -> void:
+	if _mm == null:
+		return
 	var grow := 1.0 + (1.0 - _fade) * 1.5   # scatter outward while dispersing
 	for i in _flies.size():
 		var f: Vector4 = _flies[i]
@@ -155,5 +213,14 @@ func _draw() -> void:
 		var r: float = absf(_orbits[i] + sin(f.z + _t * f.w) * RING_WOBBLE) * _spread * grow
 		# A little buzz on top of the orbit, like the Attracting Flys.
 		var p := Vector2(cos(a), sin(a)) * r + Vector2(sin(_t * 23.0 + f.z), cos(_t * 19.0 + f.z)) * 0.7
-		draw_circle(p, FLY_RADIUS + 0.7, Color(FLY_GLOW, FLY_GLOW.a * _fade))
-		draw_circle(p, FLY_RADIUS, Color(FLY_COLOR, _fade))
+		var k := i * 8
+		_buffer[k] = 1.0
+		_buffer[k + 1] = 0.0
+		_buffer[k + 2] = 0.0
+		_buffer[k + 3] = p.x
+		_buffer[k + 4] = 0.0
+		_buffer[k + 5] = 1.0
+		_buffer[k + 6] = 0.0
+		_buffer[k + 7] = p.y
+	_mm.buffer = _buffer
+	_mm_node.modulate.a = _fade   # fades out while dispersing

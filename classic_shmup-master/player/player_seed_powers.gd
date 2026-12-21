@@ -59,19 +59,30 @@ static func update(player: Player, delta: float) -> void:
 # ===== Spreading Roots / Seed Dispersal =====
 
 static func _update_roots(player: Player) -> void:
-	var s: Dictionary = Stats.get_category("seed")
-	var mult: float = float(s.get("dispersal_radius_mult", 0.0)) if player.is_dashing \
-		else float(s.get("roots_radius_mult", 0.0))
+	# Rampant Roots only (it doesn't work while jumping). Dispersal Dive
+	# seeds on landing instead - seed_with_landing_shockwave().
+	var mult: float = 0.0 if player.is_dashing else float(Stats.get_stat("seed", "roots_radius_mult"))
 	if mult <= 0.0:
 		_hide_aura(player)
 		return
 	var radius := SEED_RADIUS_BASE * mult
-	var source := "white_seed_dispersal" if player.is_dashing else "white_spreading_roots"
+	var source := "white_spreading_roots"
 	var any_in_range := seed_enemies_in_radius(player, player.global_position, radius, source) > 0
 	var aura := _get_aura(player)
 	aura.global_position = player.global_position
 	aura.radius = radius
 	aura.visible = any_in_range
+
+
+static func seed_with_landing_shockwave(player: Player, shockwave_radius: float) -> void:
+	"""Dispersal Dive: when a jump lands, every enemy its shockwave reaches is
+	seeded (before the shockwave hits). Leveling stretches the seeding past
+	the shockwave: radius = the bigger of the shockwave and
+	SEED_RADIUS_BASE x Stats "seed"/"dispersal_radius_mult" (30 / 45 / 52.5px)."""
+	var mult := float(Stats.get_stat("seed", "dispersal_radius_mult"))
+	if mult <= 0.0:
+		return
+	seed_enemies_in_radius(player, player.global_position, maxf(shockwave_radius, SEED_RADIUS_BASE * mult), "white_seed_dispersal")
 
 
 static func seed_enemies_in_radius(from: Node, center: Vector2, radius: float, source: String = "") -> int:

@@ -69,6 +69,10 @@ func on_apply(enemy: BaseEnemy, data: Dictionary) -> void:
 	var duration := _duration(data)
 	if duration > 0.0:
 		_start_timer(enemy, duration)
+	# Debilitating Dust: the next hit on this newly pollinated enemy does
+	# +0.5 (BaseEnemy.take_damage()).
+	if PowerAlterations.value(String(data.get("source", "")), "debilitating_dust", 0.0) > 0.0:
+		enemy.set_meta(BaseEnemy.DUST_FIRST_HIT_META, true)
 
 
 func on_reapply(enemy: BaseEnemy, data: Dictionary) -> void:

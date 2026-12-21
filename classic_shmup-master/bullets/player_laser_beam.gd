@@ -22,6 +22,14 @@
 # instead (setup_on()), e.g. the white power-ups' bloom flowers
 # (bullets/bloom_flower.gd) or the Flower Laser secondary shot.
 #
+# Power alterations on the ability that fired it (source_id):
+#   Speedy Synthesis - while firing, the beam sweeps a SWEEP_DEG arc from
+#     left to right, centered on straight ahead.
+#   Booming Beam - hits more than BOOM_DISTANCE_FRAC of the screen's height
+#     from where the beam starts do extra damage, and the beam turns
+#     slightly yellow past that point (BOOM_TINT).
+#   Beneficial Beam - a chance to seed each enemy it hits.
+#
 # Damage: each hit does the main shot's damage stat unless damage_per_tick
 # is set (>= 0). Fractions build up between hits under damage_key. Every hit
 # is tagged {"laser": true} so seeded enemies can tell laser damage apart
@@ -43,6 +51,9 @@ const HITBOX_WIDTH := 6.0        # width of the part of the beam that finds/hits
 const TOP_MARGIN := 16.0         # with nothing in the way, the beam runs this far past the top of the screen
 const IMPACT_RADIUS := 3.0       # little glow where the beam meets an enemy
 const MUZZLE_OFFSET := -8.0      # px in front of the ship where the beam starts
+const SWEEP_DEG := 30.0          # Speedy Synthesis: total arc the beam sweeps while firing
+const BOOM_DISTANCE_FRAC := 0.3  # Booming Beam: extra damage past this much of the screen's height
+const BOOM_TINT := Color(1.0, 1.0, 0.55, 1.0)   # Booming Beam: the beam past that point
 
 enum LaserStage { AIMING, FIRING }
 
@@ -67,7 +78,11 @@ var _target: Node2D = null       # first enemy in the beam's path (null = nothin
 var _length: float = 0.0
 
 var _beam: Sprite2D
+var _beam_far: Sprite2D          # Booming Beam: the yellow-tinted part past BOOM_DISTANCE_FRAC
 var _line: Sprite2D
+var _sweep := false              # Speedy Synthesis: sweeping while firing
+var _fire_time := 0.0            # how long this beam fires for (for the sweep)
+var _boom := false               # Booming Beam is on for this beam
 
 
 func setup(owner_player: Node2D, offset_x: float) -> void:
@@ -92,6 +107,14 @@ func _ready() -> void:
 	_beam.visible = false
 	add_child(_beam)
 
+	_beam_far = Sprite2D.new()
+	_beam_far.texture = LASER_TEXTURE
+	_beam_far.region_enabled = true
+	_beam_far.region_rect = LASER_SLICE
+	_beam_far.modulate = BOOM_TINT
+	_beam_far.visible = false
+	add_child(_beam_far)
+
 	_line = Sprite2D.new()
 	_line.texture = CHARGE_TEXTURE
 	_line.region_enabled = true
@@ -107,6 +130,12 @@ func fire(duration: float, interval: float) -> void:
 	It hits straight away, then every `interval` seconds."""
 	_stage = LaserStage.FIRING
 	_time_left = duration
+	_fire_time = maxf(duration, 0.01)
+	if source_id != "":
+		_sweep = PowerAlterations.value(source_id, "speedy_synthesis", 0.0) > 0.0
+		_boom = PowerAlterations.value(source_id, "booming_beam", 0.0) > 0.0
+	if _sweep:
+		rotation = deg_to_rad(-SWEEP_DEG * 0.5)
 	damage_interval = maxf(interval, 0.02)
 	_tick_left = 0.0
 	_line.visible = false
@@ -126,6 +155,10 @@ func _process(delta: float) -> void:
 	_update_length()
 
 	if _stage == LaserStage.FIRING:
+		if _sweep:
+			# Left to right across the arc over the beam's firing time.
+			var t := clampf(1.0 - _time_left / _fire_time, 0.0, 1.0)
+			rotation = deg_to_rad(lerpf(-SWEEP_DEG * 0.5, SWEEP_DEG * 0.5, t))
 		_tick_left -= delta
 		if _tick_left <= 0.0:
 			_tick_left += damage_interval
@@ -155,8 +188,22 @@ func _update_length() -> void:
 
 	var sprite := _beam if _stage == LaserStage.FIRING else _line
 	var slice := LASER_SLICE if _stage == LaserStage.FIRING else CHARGE_SLICE
-	sprite.position = Vector2(0.0, -_length / 2.0)
-	sprite.scale = Vector2(ART_SCALE, _length / slice.size.y)
+	var near_length := _length
+	# Booming Beam: past the boom distance, the beam is drawn yellow-tinted.
+	var boom_at := _boom_distance()
+	var split := _stage == LaserStage.FIRING and _boom and _length > boom_at
+	if split:
+		near_length = boom_at
+		var far_length := _length - boom_at
+		_beam_far.position = Vector2(0.0, -boom_at - far_length / 2.0)
+		_beam_far.scale = Vector2(ART_SCALE, far_length / slice.size.y)
+	_beam_far.visible = split
+	sprite.position = Vector2(0.0, -near_length / 2.0)
+	sprite.scale = Vector2(ART_SCALE, near_length / slice.size.y)
+
+
+func _boom_distance() -> float:
+	return get_viewport_rect().size.y * BOOM_DISTANCE_FRAC
 
 
 func _find_first_enemy(max_length: float) -> Node2D:
@@ -165,7 +212,7 @@ func _find_first_enemy(max_length: float) -> Node2D:
 	rect.size = Vector2(HITBOX_WIDTH, max_length)
 	var query := PhysicsShapeQueryParameters2D.new()
 	query.shape = rect
-	query.transform = Transform2D(0.0, to_global(Vector2(0.0, -max_length / 2.0)))
+	query.transform = Transform2D(global_rotation, to_global(Vector2(0.0, -max_length / 2.0)))   # follows the Speedy Synthesis sweep
 	query.collide_with_areas = true
 	query.collide_with_bodies = true
 	var best: Node2D = null
@@ -195,7 +242,9 @@ func _hit_target() -> void:
 	if per_hit < 0.0:
 		per_hit = float(Stats.get_category("bullet").get("damage", 1))
 	if source_id != "":
-		per_hit *= PowerAlterations.value(source_id, "booming_beam", 1.0)   # Booming Beam
+		# Booming Beam: extra damage only on enemies far from where the beam starts.
+		if _length > _boom_distance():
+			per_hit *= PowerAlterations.value(source_id, "booming_beam", 1.0)
 		# Beneficial Beam: one roll per enemy this laser hits.
 		var tid := _target.get_instance_id()
 		if not _seed_rolled.has(tid):

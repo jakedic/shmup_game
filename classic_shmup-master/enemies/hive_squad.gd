@@ -17,6 +17,12 @@
 #   5. The moment the jitter ends, fire ONE combined volley of `volley_count`
 #      WallBullets (enemy_bullets/wall_bullet.gd) evenly around a full circle
 #      (8 = every 45 degrees).
+#      Members with their own attack (hive enemy 2 - enemies/enemy_hive_2.gd,
+#      which has hive_jitter_started/ended): instead, as the jitter starts ONE
+#      alive member gathers its swarm - SWARM_SIZE_MULT_PAIR (40%) bigger if
+#      both hives are alive, normal size if only one is left - and as the
+#      jitter ends it fires it at the player, like a single hive enemy 2. No
+#      wall volley.
 #   6. SPLIT   - they turn diagonally back outward (mirror of the merge) to
 #      side-by-side again. Steps 1-6 repeat for every meet point.
 #   7. EXIT    - after the last meet point, keep creeping in the same
@@ -37,6 +43,7 @@ signal enemy_died(value: int)
 const DESPAWN_MARGIN := 40.0  # px past the screen edge before a member is removed
 const WALL_SCENE := preload("res://enemy_bullets/wall_bullet.tscn")
 const SQUAD_SIZE := 2  # the hive squad is always a pair
+const SWARM_SIZE_MULT_PAIR := 1.4   # hive enemy 2 pair: their merged swarm is this much bigger (both alive)
 
 @export var enemy_scene: PackedScene
 @export var start_pos: Vector2 = Vector2(120, -40)  # center of the pair at spawn (normally off-screen)
@@ -92,6 +99,7 @@ var _facing: float = 0.0            # rotation that faces _dir
 var _jitter_timers: Array[float] = []
 var _jitter_offsets: Array[Vector2] = []
 var _jitter_rotations: Array[float] = []
+var _swarm_member: int = -1   # which member is gathering the swarm this stop (-1 = none / walls)
 var _top_swap_timer: float = 0.0
 var _top_member: int = 0
 
@@ -207,6 +215,7 @@ func _enter_phase(phase: Phase) -> void:
 			for i in range(SQUAD_SIZE):
 				_jitter_timers[i] = jitter_update_interval * 0.5 * i
 			_top_swap_timer = 0.0
+			_start_swarm()
 		Phase.SPLIT:
 			_phase_duration = _meet.distance_to(_post_split[0]) / path_speed
 		Phase.EXIT:
@@ -258,7 +267,12 @@ func _process(delta: float) -> void:
 			Phase.EXIT:
 				pos = _leg_from[i] + _dir * path_speed * _phase_time
 		e.squad_move_to(pos)   # a sticky hive lags behind its slot (BaseEnemy.squad_move_to)
-		if _phase == Phase.JITTER:
+		if e.has_method("hive_facing"):
+			# Hive enemy 2: turns to face the player while its swarm gathers,
+			# points where it fired for a moment, then turns back (its own
+			# turning - enemies/enemy_hive_2.gd). The shake still goes on top.
+			e.rotation = e.hive_facing(target_rot, delta) + extra_rot
+		elif _phase == Phase.JITTER:
 			e.rotation = target_rot + extra_rot
 		else:
 			e.rotation = lerp_angle(e.rotation, target_rot, 1.0 - exp(-turn_speed * delta))
@@ -305,7 +319,10 @@ func _advance_phase() -> void:
 			for i in range(SQUAD_SIZE):
 				if _alive(i):
 					_members[i].z_index = 0
-			_fire_wall_volley()
+			if _swarm_member >= 0:
+				_fire_swarm()
+			else:
+				_fire_wall_volley()
 			_enter_phase(Phase.SPLIT)
 		Phase.SPLIT:
 			# Next leg starts from where this split ended.
@@ -315,6 +332,45 @@ func _advance_phase() -> void:
 				_enter_phase(Phase.DESCEND)
 			else:
 				_enter_phase(Phase.EXIT)
+
+
+## Hive enemy 2 pair: one alive member (with its own attack) gathers the
+## swarm - bigger if both hives are alive.
+func _start_swarm() -> void:
+	_swarm_member = -1
+	var alive_count := 0
+	for i in range(SQUAD_SIZE):
+		if _alive(i):
+			alive_count += 1
+			if _swarm_member < 0 and _members[i].has_method("hive_jitter_started") \
+					and _members[i].has_method("hive_jitter_ended"):
+				_swarm_member = i
+	if _swarm_member < 0:
+		return
+	var e = _members[_swarm_member]
+	if "swarm_size_mult" in e:
+		e.swarm_size_mult = SWARM_SIZE_MULT_PAIR if alive_count >= 2 else 1.0
+	e.hive_jitter_started(_dir)
+	# The other hive turns to follow the player too.
+	for i in range(SQUAD_SIZE):
+		if i != _swarm_member and _alive(i) and _members[i].has_method("squad_aim_start"):
+			_members[i].squad_aim_start()
+
+
+## ...and fires it at the player as the jitter ends. If that member died
+## during the jitter its swarm already scattered - nothing fires.
+func _fire_swarm() -> void:
+	var aim_rotation := _facing
+	if _alive(_swarm_member):
+		var e = _members[_swarm_member]
+		e.hive_jitter_ended(_dir)
+		if "_launch_rotation" in e:
+			aim_rotation = e._launch_rotation
+	# The other hive points where the swarm went too, then turns back.
+	for i in range(SQUAD_SIZE):
+		if i != _swarm_member and _alive(i) and _members[i].has_method("squad_aim_fired"):
+			_members[i].squad_aim_fired(aim_rotation if _alive(_swarm_member) else _members[i].rotation)
+	_swarm_member = -1
 
 
 func _fire_wall_volley() -> void:

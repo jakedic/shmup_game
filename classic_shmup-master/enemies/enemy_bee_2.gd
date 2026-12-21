@@ -18,6 +18,25 @@
 #               Attack 3 (ATTACKS): instead of firing, it dashes straight at
 #               the reticle and keeps going off screen, where it's removed.
 #
+# BANDS: zone_top / zone_bottom (set before begin()) move the back zone up or
+# down, so a bee 2 can work the middle or bottom of the screen instead.
+#
+# SQUADS (SquadWaveLevel.spawn_bee_2_squad_wave()): one leader runs the
+# pattern above; the others are followers (State.FOLLOW):
+#   - While the leader moves, the followers trail behind it in a line
+#     (FOLLOW_GAP apart) and are invincible.
+#   - Every time it stops - between moves too (it holds for SQUAD_STOP_TIME)
+#     - they close in until they all overlap it, and they're hittable while
+#     it's stopped. When it moves off again they peel out of the pile back
+#     into the line. They charge (invincible) along with it.
+#   - Volleys: the leader fires at its reticle, then each follower fires at
+#     the same spot, VOLLEY_GAP apart - one stinger per bee, so 3 bees = 3
+#     shots, 2 bees = 2.
+#   - The last attack: they all dash through the reticle in a line, each one
+#     DASH_GAP after the one ahead of it.
+#   - If the leader dies, the next bee in line takes over (keeping its place
+#     in the pattern) and the rest stay protected behind it.
+#
 # It moves itself (no BeeSquad / BeeSolo). Spawn it with
 # SquadWaveLevel.spawn_bee_2_wave() (levels/squad_wave_level.gd), or
 # instantiate enemies/enemy_bee_2.tscn, add it to the level and call
@@ -61,9 +80,31 @@ const STINGER_DAMAGE := 4         # same as the normal bee's shot
 const DASH_SPEED := 300.0         # px/s
 const OFFSCREEN_MARGIN := 24.0    # how far past the edge the dash goes before it's removed
 
+# ===== SQUAD =====
+const FOLLOW_GAP := 14.0          # px between bees in the line while moving
+const CATCH_UP_SPEED := 120.0     # px/s followers close in on the leader once it stops
+const SQUAD_STOP_TIME := 0.4      # a squad leader holds this long between moves so the line can pile up on it
+const VOLLEY_GAP := 0.15          # seconds between each bee's stinger in a volley
+const DASH_GAP := 0.15            # seconds between each bee starting its dash
+const TRAIL_MAX_POINTS := 300     # how much of the leader's path is remembered
+
 const Bee2Reticle := preload("res://enemies/bee2_reticle.gd")
 
-enum State { IDLE, ENTER, MOVE, PAUSE, CHARGE, LOCK, DASH }
+enum State { IDLE, ENTER, MOVE, PAUSE, CHARGE, LOCK, DASH, FOLLOW, DASH_WAIT, HOLD }
+
+# The back zone's top/bottom for this bee (fractions of the screen). Set
+# before begin() to put it in another band.
+var zone_top: float = ZONE_TOP
+var zone_bottom: float = ZONE_BOTTOM
+
+# Squad links (see SQUADS above). A solo bee 2 has neither.
+var squad_leader: BeeEnemy2 = null   # followers: the bee they follow
+var squad_followers: Array = []      # leader: its followers, in line order
+var _trail: Array[Vector2] = []      # leader: where it's been, newest last
+var _shot_timer: float = -1.0        # follower: counting down to its volley shot
+var _shot_target: Vector2
+var _dash_timer: float = -1.0        # follower: counting down to its dash
+var _left_squad := false
 
 var _state: int = State.IDLE
 var _timer: float = 0.0
@@ -89,6 +130,7 @@ func _ready():
 	# when it goes off the bottom during the dash - custom_process() still runs.
 	squad_controlled = true
 	tree_exiting.connect(_remove_reticle)
+	tree_exiting.connect(_leave_squad)
 
 
 ## Start the pattern: appears at `from` (just above the top edge) and glides
@@ -103,9 +145,26 @@ func begin(from: Vector2) -> void:
 	_state = State.ENTER
 
 
+## Squad follower: start trailing `leader` from `from` (the same spot it
+## comes in from).
+func begin_follow(leader: BeeEnemy2, from: Vector2) -> void:
+	position = from
+	rotation = 0.0
+	_stop_idle_rock()
+	squad_leader = leader
+	zone_top = leader.zone_top
+	zone_bottom = leader.zone_bottom
+	_state = State.FOLLOW
+	set_invincible(true)
+
+
 func custom_process(delta: float):
 	if not is_alive:
 		return
+	if _shot_timer >= 0.0:
+		_shot_timer -= delta
+		if _shot_timer < 0.0:
+			_fire_stinger(_shot_target)
 	match _state:
 		State.ENTER, State.MOVE:
 			_process_move(delta)
@@ -113,6 +172,11 @@ func custom_process(delta: float):
 			_timer -= delta
 			if _timer <= 0.0:
 				_start_charge()
+		State.HOLD:   # squad leader between moves - the line piles up on it
+			_timer -= delta
+			if _timer <= 0.0:
+				_state = State.MOVE
+				_start_move(_next_move_target(), MOVE_SPEED)
 		State.CHARGE:
 			_aim_reticle_at_player()
 			_face(_reticle_pos() - position, delta)
@@ -126,6 +190,15 @@ func custom_process(delta: float):
 				_attack()
 		State.DASH:
 			_process_dash(delta)
+		State.FOLLOW:
+			_process_follow(delta)
+		State.DASH_WAIT:
+			_dash_timer -= delta
+			if _dash_timer <= 0.0:
+				set_invincible(false)
+				_state = State.DASH
+	if not squad_followers.is_empty():
+		_record_trail()
 
 
 # ----- Moving -----
@@ -136,6 +209,11 @@ func _start_move(target: Vector2, speed: float) -> void:
 	_move_t = 0.0
 	_move_time = maxf(position.distance_to(target) / speed, 0.05)
 	_last_dir = (target - position).normalized()
+	# Squad leader: forget the old path, so the followers (piled up on it)
+	# stay put and peel off one by one as it pulls away.
+	if not squad_followers.is_empty():
+		_trail.clear()
+		_trail.append(position)
 
 
 func _process_move(delta: float) -> void:
@@ -150,6 +228,10 @@ func _process_move(delta: float) -> void:
 	if _state == State.MOVE and _moves_done >= MOVES_PER_CYCLE:
 		_state = State.PAUSE
 		_timer = PAUSE_TIME
+	elif not squad_followers.is_empty():
+		# Squad leader: stop for a moment so the line can pile up on it.
+		_state = State.HOLD
+		_timer = SQUAD_STOP_TIME
 	else:
 		_state = State.MOVE
 		_start_move(_next_move_target(), MOVE_SPEED)
@@ -172,7 +254,7 @@ func _next_move_target() -> Vector2:
 
 func _random_zone_point() -> Vector2:
 	var size: Vector2 = get_viewport_rect().size
-	return Vector2(randf_range(ZONE_LEFT, ZONE_RIGHT) * size.x, randf_range(ZONE_TOP, ZONE_BOTTOM) * size.y)
+	return Vector2(randf_range(ZONE_LEFT, ZONE_RIGHT) * size.x, randf_range(zone_top, zone_bottom) * size.y)
 
 
 ## Turn the body toward `dir`. The art faces down at rotation 0.
@@ -236,8 +318,10 @@ func _attack() -> void:
 		if _dash_dir == Vector2.ZERO:
 			_dash_dir = Vector2.DOWN
 		_state = State.DASH
+		_squad_dash()
 		return
 	_fire_stinger(target)
+	_squad_volley(target)
 	_remove_reticle()
 	# Back to moving around for the next attack.
 	_moves_done = 0
@@ -271,9 +355,133 @@ func _process_dash(delta: float) -> void:
 		queue_free()   # flew off - not a kill, so no score
 
 
+# ----- Squad -----
+
+## Leader: each follower fires one stinger at the same spot, one after
+## another.
+func _squad_volley(target: Vector2) -> void:
+	var i := 0
+	for b in squad_followers:
+		if is_instance_valid(b) and b.is_alive:
+			i += 1
+			b._shot_target = target
+			b._shot_timer = i * VOLLEY_GAP
+
+
+## Leader: the followers dash the same way in a line behind it. They're on
+## their own from here (nothing to hand over if the leader dies mid-dash).
+func _squad_dash() -> void:
+	var i := 0
+	for b in squad_followers:
+		if is_instance_valid(b) and b.is_alive:
+			i += 1
+			b.squad_leader = null
+			b._dash_dir = _dash_dir
+			b._dash_timer = i * DASH_GAP
+			b._state = State.DASH_WAIT
+	squad_followers.clear()
+
+
+## Leader: remember where it's been, so followers can trail along its path.
+func _record_trail() -> void:
+	if _trail.is_empty() or position.distance_to(_trail.back()) > 1.0:
+		_trail.append(position)
+		if _trail.size() > TRAIL_MAX_POINTS:
+			_trail.pop_front()
+
+
+## Leader: the point `dist` px back along its path.
+func trail_point(dist: float) -> Vector2:
+	var p := position
+	var left := dist
+	for i in range(_trail.size() - 1, -1, -1):
+		var q: Vector2 = _trail[i]
+		var seg := p.distance_to(q)
+		if seg >= left:
+			return p.move_toward(q, left)
+		left -= seg
+		p = q
+	return p
+
+
+func _leader_is_moving() -> bool:
+	return _state == State.ENTER or _state == State.MOVE
+
+
+## Follower: trail the leader in a line while it moves (invincible); once it
+## stops, close in on top of it. Hittable during the pause, invincible again
+## while it charges.
+func _process_follow(delta: float) -> void:
+	var leader := squad_leader
+	if not is_instance_valid(leader) or not leader.is_alive:
+		return
+	if leader._leader_is_moving():
+		set_invincible(true)
+		var place := leader.squad_followers.find(self) + 1
+		var target := leader.trail_point(place * FOLLOW_GAP)
+		_face(target - position, delta)
+		position = target
+	else:
+		set_invincible(leader._state == State.CHARGE or leader._state == State.LOCK)
+		position = position.move_toward(leader.position, CATCH_UP_SPEED * delta)
+		if leader._state == State.CHARGE or leader._state == State.LOCK:
+			_face(leader._reticle_pos() - position, delta)
+		else:
+			rotation = lerp_angle(rotation, leader.rotation, 1.0 - exp(-TURN_SPEED * delta))
+
+
+## Called when this bee dies or leaves the scene. A follower drops out of the
+## line; a leader hands the squad to the next bee in line.
+func _leave_squad() -> void:
+	if _left_squad:
+		return
+	_left_squad = true
+	if is_instance_valid(squad_leader):
+		squad_leader.squad_followers.erase(self)
+		squad_leader = null
+		return
+	var rest := squad_followers.filter(func(b): return is_instance_valid(b) and b.is_alive)
+	squad_followers.clear()
+	if rest.is_empty():
+		return
+	var new_leader: BeeEnemy2 = rest.pop_front()
+	new_leader._take_over_squad(rest, self)
+
+
+## The old leader is gone: this bee leads now, picking up the pattern where
+## the old leader was.
+func _take_over_squad(rest: Array, old: BeeEnemy2) -> void:
+	squad_leader = null
+	squad_followers = rest
+	for b in rest:
+		b.squad_leader = self
+	_moves_done = old._moves_done
+	_attacks_done = old._attacks_done
+	_last_dir = old._last_dir
+	match old._state:
+		State.PAUSE, State.HOLD:
+			set_invincible(false)
+			_state = old._state
+			_timer = old._timer
+		State.CHARGE, State.LOCK:
+			_start_charge()   # charges again from the start
+		_:
+			# Moving (or hadn't started yet): carry on to where it was headed.
+			set_invincible(false)
+			_state = State.ENTER if old._state == State.ENTER else State.MOVE
+			var target: Vector2 = old._move_to if old._state == State.ENTER or old._state == State.MOVE else _random_zone_point()
+			_start_move(target, ENTER_SPEED if _state == State.ENTER else MOVE_SPEED)
+	# Start the trail with where the followers are now, so they don't jump.
+	_trail.clear()
+	for i in range(rest.size() - 1, -1, -1):
+		_trail.append(rest[i].position)
+	_trail.append(position)
+
+
 # ----- Cleanup -----
 
 func custom_die():
+	_leave_squad()
 	_state = State.IDLE
 	_remove_reticle()
 

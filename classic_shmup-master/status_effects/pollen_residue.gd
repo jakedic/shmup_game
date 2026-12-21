@@ -18,6 +18,8 @@
 ## know about it.
 extends Node2D
 
+const PowerAlterations := preload("res://player/power_alterations.gd")
+
 const RADIUS := 26.0
 const DURATION := 2.5
 const FADE_TIME := 0.5
@@ -32,6 +34,10 @@ var show_outline := true   # the trail turns this off so it reads as one smear, 
 # ability's residue. Enemies it pollinates carry it as their "source".
 var source_id := ""
 var _t := 0.0
+# Pervasive Powder on the ability that left this patch: enemies inside move
+# this much slower (by its level). 1.0 = no slow.
+const PERVASIVE_SLOW_MULTS := [0.9, 0.8, 0.75]   # 10% / 20% / 25% slower
+var _slow_mult := 1.0
 var _rolled := {}          # enemy instance id -> true (each enemy is checked once per patch)
 var _specks: Array = []    # [Vector2 offset, float size] for the drawing
 
@@ -39,6 +45,9 @@ var _specks: Array = []    # [Vector2 offset, float size] for the drawing
 func _ready() -> void:
 	# Pollen Haven (player/player_pollen_haven.gd) finds patches by group.
 	add_to_group("pollen_residue")
+	var lv := PowerAlterations.level(source_id, "pervasive_powder")
+	if lv > 0:
+		_slow_mult = float(PERVASIVE_SLOW_MULTS[clampi(lv, 1, 3) - 1])
 	# Bigger patches get more specks so they look as dense as small ones.
 	var count := maxi(int(SPECK_COUNT * (radius / RADIUS) * (radius / RADIUS)), 6)
 	for i in mini(count, 200):
@@ -57,10 +66,12 @@ func _process(delta: float) -> void:
 			continue
 		if "is_alive" in enemy and not enemy.is_alive:
 			continue
+		if global_position.distance_to(enemy.global_position) > radius:
+			continue
+		if _slow_mult < 1.0 and enemy.has_method("apply_temp_slow"):
+			enemy.apply_temp_slow("pollen_residue", _slow_mult)   # Pervasive Powder
 		var id := enemy.get_instance_id()
 		if _rolled.has(id):
-			continue
-		if global_position.distance_to(enemy.global_position) > radius:
 			continue
 		_rolled[id] = true
 		if not enemy.has_method("apply_status_effect") or not enemy.has_method("has_status_effect"):

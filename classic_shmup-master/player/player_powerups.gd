@@ -135,7 +135,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_safe_landing",
-		"name": "Secure Splashdown",
+		"name": "Soaring Sting",
 		"description": "You enter stinger mode while you are jumping: you're invulnerable, and the first enemy you touch gets stung for 3 damage.",
 		"levels": [
 			# Leveling raises the stinger's damage (player_stinger.gd LEVEL_DAMAGE_MULT); stinger mode lasts the whole jump (player_movement.gd).
@@ -146,7 +146,7 @@ const YELLOW_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "yellow_bubble_guard",
-		"name": "Safety Sphere",
+		"name": "Stinging Sphere",
 		"description": "You enter stinger mode for a moment every time a bubble bounces off you (at most once every 1.5s): you're invulnerable, and the first enemy you touch gets stung for 3 damage.",
 		"levels": [
 			# Leveling raises the stinger's damage; stinger mode is 1s (0.5 x the default x2) at every level.
@@ -483,9 +483,10 @@ const WHITE_POWERUPS: Array[Dictionary] = [
 	},
 	{
 		"id": "white_seed_dispersal",
-		# player/player_seed_powers.gd _update_roots() while player.is_dashing.
+		# player/player_seed_powers.gd seed_with_landing_shockwave() (called by
+		# player_movement.gd when the landing shockwave spawns).
 		"name": "Dispersal Dive",
-		"description": "Enemies you jump over become seeded. A dim white circle shows while one is in range.",
+		"description": "The enemies hit by your jump's landing shockwave become seeded.",
 		"levels": [
 			{"summary": "Seeds within 30px", "stats": {"seed": {"dispersal_radius_mult": {"op": "set", "value": 1.0}}}},
 			{"summary": "Seeds within 45px", "stats": {"seed": {"dispersal_radius_mult": {"op": "set", "value": 1.5}}}},

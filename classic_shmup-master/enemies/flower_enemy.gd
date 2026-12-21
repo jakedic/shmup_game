@@ -65,6 +65,23 @@ class_name FlowerEnemy
 # still counts as an enemy while it waits, so its wave won't end early.
 @export var start_delay: float = 0.0
 
+# ===== START PHASE =====
+# Where in its side-to-side swing it starts, in radians (0 = the middle,
+# heading right). Below 0 = a random spot, so a group doesn't move in
+# lockstep. Give flowers the same value to keep them in step - they then
+# swing, and stop to fire, together.
+@export var start_phase: float = -1.0
+
+# ===== FIRE GROUP =====
+# Flowers with the same fire_group name (not "") fire together: when one is
+# ready to fire, it waits until EVERY living flower in its group is inside
+# the firing band (fire_min_y .. fire_max_y_ratio) too. Spawn them at the same
+# moment with the same start_phase and they all stop and fire at once, even
+# at different heights (e.g. a diagonal line). Only for flowers that fire
+# every swings_before_fire swings (no attack_heights).
+@export var fire_group: String = ""
+const FIRE_GROUP_PREFIX := "flower_fire_group_"
+
 # ===== OFF-SCREEN DESPAWN =====
 # How far past the bottom edge it can fall before it's removed (no score).
 @export var offscreen_despawn_margin: float = 48.0
@@ -127,8 +144,10 @@ func launch(start_pos: Vector2, overrides: Dictionary = {}) -> void:
 	_center_x = start_pos.x
 	_base_y = start_pos.y
 	# Random starting point in the swing so a group of flowers doesn't move
-	# in perfect lockstep.
-	_phase = randf() * TAU
+	# in perfect lockstep - unless start_phase says where to start.
+	_phase = start_phase if start_phase >= 0.0 else randf() * TAU
+	if fire_group != "":
+		add_to_group(FIRE_GROUP_PREFIX + fire_group)
 	_spin_angle = randf() * TAU
 	_spin_dir = 1.0 if randf() < 0.5 else -1.0
 	_spin_speed_now = spin_speed_deg
@@ -278,7 +297,14 @@ func _ready_to_fire() -> bool:
 	"""Solo flowers only. Height-based if attack_heights is set, otherwise
 	every swings_before_fire swings."""
 	if attack_heights.is_empty():
-		return _swing_since_fire >= swings_before_fire * TAU and _can_fire_here()
+		if _swing_since_fire < swings_before_fire * TAU or not _can_fire_here():
+			return false
+		# Fire group: wait until every flower in the group is in the firing band.
+		if fire_group != "":
+			for f in get_tree().get_nodes_in_group(FIRE_GROUP_PREFIX + fire_group):
+				if f != self and is_instance_valid(f) and f.is_alive and not f._can_fire_here():
+					return false
+		return true
 	if _next_attack >= attack_heights.size():
 		return false  # used up every attack height - just floats from here on
 	var target_y = max(fire_min_y, float(attack_heights[_next_attack]) * screensize.y)

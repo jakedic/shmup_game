@@ -12,9 +12,10 @@ const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrow
 ## Each row has a checkbox, the level you have now (HAVE) and the level to
 ## give it at (SET). Ticks carry across pages - GIVE gives every ticked one. Tick any
 ## number, pick their levels, then GIVE: the pause menu closes and each ticked
-## power-up is set to exactly that level for the rest of the level
+## power-up is set to exactly that level, kept for the rest of the run
 ## (PlayerPowerUps.set_level_for_test()) - up or down - and the normal info
-## popup shows for each one, one after another. Power-ups without levels just
+## popup shows for each one, one after another. Because they're kept for the
+## run, they show up in the Abilities menu and can be put in ability boxes. Power-ups without levels just
 ## get granted once.
 ##
 ## SET can also take a power-up AWAY: leveled ones go down to NONE (below

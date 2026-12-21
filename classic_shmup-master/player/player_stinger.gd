@@ -1,8 +1,8 @@
 ## Stinger - two parts.
 ##
 ## 1. STINGER MODE (since 2026-12-17) - what the yellow "stinger mode"
-##    power-ups give instead of plain invulnerability: Secure Splashdown
-##    (for the whole jump), Safety Sphere (when a bubble bounces off you, at
+##    power-ups give instead of plain invulnerability: Soaring Sting
+##    (for the whole jump), Stinging Sphere (when a bubble bounces off you, at
 ##    most once every 1.5s) and Second Wind (after getting hit - 3s), plus
 ##    the Residue Refuge alteration
 ##    (once per pollen patch you enter - player_pollen_haven.gd). While in
@@ -13,17 +13,18 @@
 ##      - the first enemy you touch (with the ship or the stinger tip) takes
 ##        STINGER_MODE_DAMAGE (3) x the power-up's level (x1.2 / x1.4 / x1.6 -
 ##        LEVEL_DAMAGE_MULT) and the stinger is used up - it only comes back
-##        the next time one of those power-ups puts you in stinger mode
-##        (or, with Supplementary Stinging, after RECHARGE_TIME, at half damage).
+##        the next time one of those power-ups puts you in stinger mode.
 ##    The stinger looks like the yellow form's charged shot - a black
 ##    triangle (PlayerChargeShot.StingerLook), pointing down.
 ##    PlayerHealth.note_invulnerability() calls enter_stinger_mode() for the
 ##    STINGER_MODE_SOURCES. Stinger-mode power alterations
 ##    (player/power_alterations.gd) on the ability that put you in stinger
 ##    mode: Severe Stinger (more damage - multiplies with the level bonus),
-##    Supplementary Stinging (1 / 2 / 3 extra stings, each half damage,
-##    0.25s to come back), Salvation Sting (heals a share of it); Silt
-##    Shelter is in PlayerHealth.
+##    Supplementary Stinging (RECHARGE_TIME after a sting, 1 / 2 / 3 extra
+##    stingers shoot out forward, EXTRA_SPREAD_DEG apart, each half damage -
+##    only if stinger mode is still running then), Salvation Sting (heals a
+##    share of it), Silt Shelter (a long-lasting patch of pollen residue
+##    where the sting landed, with a small stinger left in the middle).
 ##
 ## (Continuous stinging - 1 damage every 0.25s to anything the ship touched
 ## while invulnerable, on by default from 2026-12-10 - was REMOVED on
@@ -41,13 +42,17 @@ const PowerAlterations := preload("res://player/power_alterations.gd")
 const STINGER_MODE_SOURCES := ["yellow_safe_landing", "yellow_bubble_guard", "yellow_second_wind", "residue_refuge"]
 const STINGER_MODE_DAMAGE := 3
 const LEVEL_DAMAGE_MULT := [1.2, 1.4, 1.6]   # by the stinger-mode power-up's level (1-3)
-const RECHARGE_TIME := 0.25            # Supplementary Stinging: an extra sting comes back after this
-const EXTRA_STING_MULT := 0.5          # ...and does half damage
+const RECHARGE_TIME := 0.25            # Supplementary Stinging: the extra stingers fire this long after a sting
+const EXTRA_STING_MULT := 0.5          # ...and each does half the sting's damage
+const EXTRA_SPREAD_DEG := 30.0         # ...and they fan out this far apart, centered on straight ahead
+const SILT_STINGER_SCALE := 0.65       # Silt Shelter: size of the stinger left in its pollen patch (1 = the normal stinger)
 const STINGER_OFFSET := Vector2(0, 0)   # where the stinger hangs from, relative to the ship's bottom-center
 const STINGER_LENGTH := 11.0            # px (PlayerChargeShot.StingerLook.LENGTH)
 const TIP_REACH := 9.0                  # an enemy this close to the stinger tip counts as touched
 const MODE_META := "stinger_mode"       # {"until": s, "source": id, "ready": bool}
 const VISUAL_META := "stinger_visual"
+
+const PollenResidue := preload("res://status_effects/pollen_residue.gd")
 
 
 static func is_owned() -> bool:
@@ -73,9 +78,8 @@ static func enter_stinger_mode(player: Player, source: String, duration: float) 
 	mode["until"] = maxf(float(mode.get("until", 0.0)), now + duration)
 	mode["source"] = source
 	mode["ready"] = true
-	mode["half"] = false
-	mode["recharge_at"] = 0.0
-	# Supplementary Stinging: extra stings after the first.
+	mode["volley_at"] = 0.0
+	# Supplementary Stinging: how many extra stingers fire after the sting.
 	mode["extra"] = int(PowerAlterations.value(source, "supplementary_stinging", 0.0))
 	player.set_meta(MODE_META, mode)
 
@@ -90,12 +94,13 @@ static func _stinger_base(player: Player) -> Vector2:
 static func _update_stinger_mode(player: Player) -> void:
 	var active := in_stinger_mode(player)
 	var mode: Dictionary = player.get_meta(MODE_META, {})
-	# Supplementary Stinging: an extra sting comes back after RECHARGE_TIME.
+	# Supplementary Stinging: RECHARGE_TIME after the sting, the extra
+	# stingers shoot out forward - only if stinger mode is still running.
 	var now := Time.get_ticks_msec() / 1000.0
-	if active and not bool(mode.get("ready", false)) and float(mode.get("recharge_at", 0.0)) > 0.0 \
-			and now >= float(mode["recharge_at"]):
-		mode["ready"] = true
-		mode["recharge_at"] = 0.0
+	if float(mode.get("volley_at", 0.0)) > 0.0 and now >= float(mode["volley_at"]):
+		if active:
+			_fire_extra_stingers(player, int(mode.get("extra", 0)), float(mode.get("volley_damage", 0.0)))
+		mode["volley_at"] = 0.0
 		player.set_meta(MODE_META, mode)
 	var ready: bool = active and bool(mode.get("ready", false))
 	_show_visual(player, ready)
@@ -104,17 +109,27 @@ static func _update_stinger_mode(player: Player) -> void:
 	var target := _stinger_target(player)
 	if target == null:
 		return
-	# Used up - back only when stinger mode starts again (or, with extra
-	# stings left from Supplementary Stinging, after RECHARGE_TIME).
-	var half := bool(mode.get("half", false))
+	# Used up - back only when stinger mode starts again.
 	mode["ready"] = false
-	if int(mode.get("extra", 0)) > 0:
-		mode["extra"] = int(mode["extra"]) - 1
-		mode["recharge_at"] = now + RECHARGE_TIME
-		mode["half"] = true
 	player.set_meta(MODE_META, mode)
 	_show_visual(player, false)
 	var src := String(mode.get("source", ""))
+	# Silt Shelter: a long-lasting patch of pollen residue where the sting landed.
+	var silt := PowerAlterations.value(src, "silt_shelter", 0.0)
+	if silt > 0.0:
+		var patch: Node2D = PollenResidue.new()
+		patch.duration = PollenResidue.DURATION * silt
+		patch.set_meta("residue_refuge_used", true)   # can't set off Residue Refuge (player_pollen_haven.gd)
+		# The stinger left behind in the middle of it: the same black
+		# triangle as the stinger, smaller, pointing down. It goes when
+		# the patch does.
+		var left_stinger: Node2D = PlayerChargeShot.StingerLook.new()
+		left_stinger.rotation = PI
+		left_stinger.scale = Vector2.ONE * SILT_STINGER_SCALE
+		left_stinger.z_index = 1
+		patch.add_child(left_stinger)
+		GameShell.game_root().add_child(patch)
+		patch.global_position = target.global_position
 	if target.has_method("take_damage"):
 		var mult := maxf(float(Stats.get_stat("player", "stinger_damage_mult")), 1.0)
 		# The stinger-mode power-up's own level: x1.2 / x1.4 / x1.6.
@@ -122,8 +137,11 @@ static func _update_stinger_mode(player: Player) -> void:
 		if lv > 0:
 			mult *= float(LEVEL_DAMAGE_MULT[clampi(lv, 1, 3) - 1])
 		mult *= PowerAlterations.value(src, "severe_stinger", 1.0)   # Severe Stinger
-		if half:
-			mult *= EXTRA_STING_MULT
+		# Supplementary Stinging: line up the extra stingers (half damage each).
+		if int(mode.get("extra", 0)) > 0:
+			mode["volley_at"] = now + RECHARGE_TIME
+			mode["volley_damage"] = STINGER_MODE_DAMAGE * mult * EXTRA_STING_MULT
+			player.set_meta(MODE_META, mode)
 		var dmg := PlayerPowerUps.whole_damage("stinger_mode", STINGER_MODE_DAMAGE * mult)
 		if dmg > 0:
 			target.take_damage(dmg, {"source": "stinger"})
@@ -134,6 +152,30 @@ static func _update_stinger_mode(player: Player) -> void:
 					PlayerHealth.heal(player, heal)
 	elif target.has_method("explode"):
 		target.explode()
+
+static func _fire_extra_stingers(player: Player, count: int, damage: float) -> void:
+	"""Supplementary Stinging: `count` stingers shoot out forward,
+	EXTRA_SPREAD_DEG apart and centered on straight ahead (1 = straight up,
+	2 = 15 degrees either side, 3 = 30 left / straight / 30 right). Each one
+	is a normal shot with the stinger look, doing `damage`."""
+	if count <= 0 or player.bullet_scene == null:
+		return
+	var speed = Stats.get_stat("bullet", "speed")
+	for i in count:
+		var angle := deg_to_rad(EXTRA_SPREAD_DEG * (i - (count - 1) * 0.5))
+		var bullet = PlayerShooting.create_bullet(player.bullet_scene)
+		if bullet == null:
+			return
+		GameShell.game_root().add_child(bullet)
+		if speed != null and bullet.has_method("set_speed"):
+			bullet.set_speed(float(speed))
+		if bullet.has_method("set_damage"):
+			bullet.set_damage(PlayerPowerUps.whole_damage("supplementary_stinging", damage))
+		var sprite := bullet.get_node_or_null("Sprite2D")
+		if sprite:
+			sprite.visible = false
+		bullet.add_child(PlayerChargeShot.StingerLook.new())
+		bullet.start(PlayerShooting.muzzle(player), Vector2.UP.rotated(angle))
 
 static func _stinger_target(player: Player) -> Node2D:
 	"""First living enemy the ship overlaps, or that's at the stinger tip."""

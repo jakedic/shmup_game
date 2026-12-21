@@ -64,6 +64,7 @@ signal enemy_died(value: int)
 @export var fire_delay_after_loop: float = 0.15 # seconds after the loop ends before it actually fires
 @export var loop_recovery_time: float = 0.3     # seconds to ease facing back to normal after the loop
 @export var loop_invincible: bool = false       # whether the enemy is invincible for the duration of the loop - off by default
+@export var loops: bool = true                  # false = no halfway loop, it just keeps flying the line (a_test's asteroid-gap bees)
 @export var start_delay: float = 0.0            # seconds this enemy stays parked at start_pos before crossing
 
 var _enemy: Node = null
@@ -181,7 +182,7 @@ func _process(delta: float) -> void:
 	else:
 		_update_enemy_facing(delta)
 
-	if not _looped and t >= 0.5:
+	if loops and not _looped and t >= 0.5:
 		_start_loop()
 		return
 

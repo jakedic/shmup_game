@@ -53,10 +53,20 @@ const VISUAL_NAME := "StickyVisual"
 const FLIES_NAME := "StickyFlies"
 
 
+# Extra Sticky (alteration): enemies within this fraction of the jump
+# shockwave radius of a sticky enemy get its slow too, while they're close.
+const SPREAD_RADIUS_FRAC := 0.8
+const SPREAD_NAME := "StickySpread"
+
+
 static func speed_mult_for(enemy: BaseEnemy, source: String = "") -> float:
 	"""How fast a sticky enemy moves (1 = normal), with Extra Sticky (the old
 	power-up, or the alteration on the ability that made it sticky)."""
-	var slow: float = 1.0 - (BOSS_SPEED_MULT if enemy.is_boss else SPEED_MULT)
+	return speed_mult_for_kind(enemy.is_boss, source)
+
+
+static func speed_mult_for_kind(boss: bool, source: String = "") -> float:
+	var slow: float = 1.0 - (BOSS_SPEED_MULT if boss else SPEED_MULT)
 	slow *= maxf(maxf(float(Stats.get_stat("honey", "sticky_slow_mult")), 1.0),
 		PowerAlterations.value(source, "extra_sticky", 1.0))
 	return 1.0 - minf(slow, MAX_SLOW)
@@ -81,6 +91,14 @@ func on_apply(enemy: BaseEnemy, data: Dictionary) -> void:
 	if timer.is_stopped() or timer.time_left < duration:
 		timer.start(duration)
 
+	# Extra Sticky (alteration): the slow spreads to enemies near this one.
+	if PowerAlterations.value(source, "extra_sticky", 0.0) > 0.0 and enemy.get_node_or_null(SPREAD_NAME) == null:
+		var spread := StickySpread.new()
+		spread.name = SPREAD_NAME
+		spread.radius_frac = SPREAD_RADIUS_FRAC
+		spread.mult_normal = speed_mult_for_kind(false, source)
+		spread.mult_boss = speed_mult_for_kind(true, source)
+		enemy.add_child(spread)
 	if enemy.get_node_or_null(VISUAL_NAME) == null:
 		var visual := StickyVisual.new()
 		visual.name = VISUAL_NAME
@@ -100,10 +118,33 @@ func on_apply(enemy: BaseEnemy, data: Dictionary) -> void:
 
 func on_remove(enemy: BaseEnemy) -> void:
 	enemy.move_speed_mult = 1.0
-	for node_name in [TIMER_NAME, VISUAL_NAME, FLIES_NAME]:
+	for node_name in [TIMER_NAME, VISUAL_NAME, FLIES_NAME, SPREAD_NAME]:
 		var node := enemy.get_node_or_null(node_name)
 		if node:
 			node.queue_free()
+
+
+## Extra Sticky (alteration): every frame, enemies within radius_frac x the
+## jump shockwave radius (Stats "player"/"jump_shockwave_radius" - 24px
+## normally) of this sticky enemy are slowed the same amount
+## (BaseEnemy.apply_temp_slow()) - only while they stay close.
+class StickySpread extends Node:
+	var radius_frac := 0.8
+	var mult_normal := 1.0
+	var mult_boss := 1.0
+
+	func _process(_delta: float) -> void:
+		var me := get_parent() as Node2D
+		if me == null:
+			return
+		var radius: float = radius_frac * float(Stats.get_stat("player", "jump_shockwave_radius"))
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if e == me or not is_instance_valid(e) or not e.has_method("apply_temp_slow"):
+				continue
+			if "is_alive" in e and not e.is_alive:
+				continue
+			if me.global_position.distance_to(e.global_position) <= radius:
+				e.apply_temp_slow("sticky_spread", mult_boss if e.is_boss else mult_normal)
 
 
 ## Honey dripping off the enemy: a few amber drops along its underside that

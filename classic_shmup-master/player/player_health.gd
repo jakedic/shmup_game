@@ -95,7 +95,7 @@ static func grant_intangible(player: Player, duration: float, source: String = "
 	with the ship blinking blue like the jump (PlayerVisuals.update_form_tint()).
 	Shares the is_charge_invincible flag with the full-charge invulnerability.
 	A new grant never cuts an existing, longer one short. `source` = the
-	ability that granted it (Secure Splashdown, Safety Sphere...), for power
+	ability that granted it (Soaring Sting, Stinging Sphere...), for power
 	alterations - see note_invulnerability()."""
 	if duration <= 0.0 or not player.is_alive:
 		return
@@ -116,7 +116,7 @@ static func grant_intangible(player: Player, duration: float, source: String = "
 	)
 
 # ===== Which ability made you invulnerable (power alterations) =====
-# Invulnerability-type abilities (Secure Splashdown, Safety Sphere, Second
+# Invulnerability-type abilities (Soaring Sting, Stinging Sphere, Second
 # Wind) note when they make the ship invulnerable, so their alterations only
 # work during THEIR invulnerability: Severe Stinger / Salvation Sting
 # (player_stinger.gd) and Silt Shelter (here). Kept as a meta dict
@@ -132,20 +132,13 @@ static func note_invulnerability(player: Player, source: String, duration: float
 	var sources: Dictionary = player.get_meta(INVULN_META, {})
 	sources[source] = maxf(float(sources.get(source, 0.0)), now + duration)
 	player.set_meta(INVULN_META, sources)
-	# Stinger mode (Secure Splashdown, Safety Sphere, Second Wind): a fresh
+	# Stinger mode (Soaring Sting, Stinging Sphere, Second Wind): a fresh
 	# stinger under the ship - player/player_stinger.gd. (Loaded at runtime:
 	# player_stinger.gd uses PlayerHealth.)
 	var stinger = load("res://player/player_stinger.gd")
 	if source in stinger.STINGER_MODE_SOURCES:
 		stinger.enter_stinger_mode(player, source, duration)
-	# Silt Shelter: a circle of pollen residue where you entered stinger mode.
-	var silt := PowerAlterations.value(source, "silt_shelter", 0.0)
-	if silt > 0.0:
-		var patch: Node2D = PollenResidue.new()
-		patch.duration = PollenResidue.DURATION * silt
-		patch.set_meta("residue_refuge_used", true)   # can't set off Residue Refuge (player_pollen_haven.gd)
-		GameShell.game_root().add_child(patch)
-		patch.global_position = player.global_position
+	# (Silt Shelter's pollen patch is left where the sting lands - player_stinger.gd.)
 
 static func invulnerability_sources(player: Player) -> Array:
 	"""Abilities whose invulnerability is running right now."""
@@ -193,7 +186,9 @@ static func flash_damage(player: Player) -> void:
 
 	var timer = player.get_tree().create_timer(0.1)
 	# Restore the colour but keep whatever alpha the hit blink is on.
-	timer.timeout.connect(func(): player.modulate = Color(original_color, player.modulate.a))
+	timer.timeout.connect(func():
+		if is_instance_valid(player):   # the level may have ended (player freed) meanwhile
+			player.modulate = Color(original_color, player.modulate.a))
 
 static func heal(player: Player, amount: int) -> void:
 	"""Heal the player"""
@@ -211,7 +206,9 @@ static func heal(player: Player, amount: int) -> void:
 		# Visual feedback
 		player.modulate = Color.GREEN
 		var timer = player.get_tree().create_timer(0.2)
-		timer.timeout.connect(func(): player.modulate = player.player_color)
+		timer.timeout.connect(func():
+			if is_instance_valid(player):   # e.g. a heal when the level is cleared - the player is freed right after
+				player.modulate = player.player_color)
 
 static func process_shield_regen(player: Player, delta: float) -> void:
 	"""Process automatic shield regeneration"""
