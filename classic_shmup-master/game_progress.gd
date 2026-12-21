@@ -73,6 +73,12 @@ var tutorial_seen: bool = false
 # The "complete challenges to earn medals" message has been shown (the first
 # level with missions - see BaseLevel._show_medal_hint_once()). New Game resets it.
 var medal_hint_seen: bool = false
+# The Abilities menu's three explainer boxes have been shown (the first time
+# it opens - see active_abilities_menu.gd). New Game resets it.
+var abilities_hint_seen: bool = false
+# Save-file key for it. Renamed once (2026-12-21) so the boxes show again for
+# testing - change it again to reset it the same way.
+const ABILITIES_HINT_KEY := "abilities_hint_seen_v2"
 # Medals from completing level missions (levels/missions.gd). Kept across
 # runs; only New Game resets them.
 var medals: int = 0
@@ -245,6 +251,7 @@ func save_game() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value(SAVE_SECTION, "tutorial_seen", tutorial_seen)
 	cfg.set_value(SAVE_SECTION, "medal_hint_seen", medal_hint_seen)
+	cfg.set_value(SAVE_SECTION, ABILITIES_HINT_KEY, abilities_hint_seen)
 	cfg.set_value(SAVE_SECTION, "medals", medals)
 	cfg.set_value(SAVE_SECTION, "upgrades", upgrade_levels)
 	cfg.set_value(SAVE_SECTION, "requirements_done", completed_requirements)
@@ -258,6 +265,7 @@ func save_game() -> void:
 func load_game() -> void:
 	tutorial_seen = false
 	medal_hint_seen = false
+	abilities_hint_seen = false
 	medals = 0
 	upgrade_levels = {}
 	completed_requirements = []
@@ -269,6 +277,7 @@ func load_game() -> void:
 		completed_requirements = cfg.get_value(SAVE_SECTION, "requirements_done", [])
 		tutorial_seen = bool(cfg.get_value(SAVE_SECTION, "tutorial_seen", false))
 		medal_hint_seen = bool(cfg.get_value(SAVE_SECTION, "medal_hint_seen", false))
+		abilities_hint_seen = bool(cfg.get_value(SAVE_SECTION, ABILITIES_HINT_KEY, false))
 		medals = int(cfg.get_value(SAVE_SECTION, "medals", 0))
 	medals_changed.emit(medals)
 
@@ -291,6 +300,15 @@ func mark_medal_hint_seen() -> void:
 	if medal_hint_seen:
 		return
 	medal_hint_seen = true
+	save_game()
+
+
+func mark_abilities_hint_seen() -> void:
+	"""The Abilities menu's explainer boxes have been shown - never again
+	(until New Game). Saved right away."""
+	if abilities_hint_seen:
+		return
+	abilities_hint_seen = true
 	save_game()
 
 
@@ -346,6 +364,7 @@ func new_game() -> void:
 	play it or skip it)."""
 	tutorial_seen = false
 	medal_hint_seen = false
+	abilities_hint_seen = false
 	medals = 0
 	upgrade_levels = {}
 	# TEMPORARY (2026-12-10, for testing): New Game starts with these

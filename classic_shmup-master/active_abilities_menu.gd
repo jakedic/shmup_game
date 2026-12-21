@@ -38,6 +38,11 @@ const PowerAlterations := preload("res://player/power_alterations.gd")
 ## Power-ups picked up during the current level aren't listed - they're
 ## always on until the level ends.
 ##
+## First time it opens (GameProgress.abilities_hint_seen): three explainer
+## boxes, one after another, before the menu can be used - two just under the
+## ability boxes, then one under the first modifier box (skipped if
+## modifier boxes are off). Any key or click moves to the next one.
+##
 ## Keyboard: arrows/WASD to move around the boxes and list, J/Space/Enter to
 ##           pick, Esc cancels a pick, P (pause) or Esc = DONE.
 ## Mouse:    click a box, then a power-up. Right-click a box to empty it.
@@ -81,6 +86,16 @@ var scroll := 0              # first list row shown
 var _message := ""
 var _opened_msec := 0
 
+# ----- first-time explainer boxes -----
+const HINT_TEXTS := [
+	"In the ability menu you can select which power-ups to equip to your ship. All others become inactive until they are equipped.",
+	"You start with 5 ability boxes, but only certain types of abilities can go in each box. Power-ups that can fit in a power-up slot are highlighted when the slot is selected.",
+	"Each slot also has a modifier slot. Placing a power-up in the modifier slot modifies the main power-up. The modification is dependent on the color of the power-up placed in the modifier slot.",
+]
+const HINT_FONT := 6
+const HINT_PAD := 5.0
+var _hint := -1   # which explainer box is showing (-1 = none)
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -113,8 +128,58 @@ func open(is_forced: bool = false) -> void:
 		# Point the list at the (first) new one, ready for a swap.
 		list_cursor = maxi(ids.find(benched[0]), 0)
 	_opened_msec = Time.get_ticks_msec()
+	# First time: the explainer boxes.
+	_hint = 0 if not GameProgress.abilities_hint_seen else -1
 	show()
 	queue_redraw()
+
+
+## Next explainer box (or done - remembered so they never show again).
+func _next_hint() -> void:
+	_hint += 1
+	# The modifier box hint only makes sense with modifier boxes on.
+	if _hint == 2 and not _mods():
+		_hint += 1
+	if _hint >= HINT_TEXTS.size():
+		_hint = -1
+		GameProgress.mark_abilities_hint_seen()
+	queue_redraw()
+
+
+## Where explainer box `i` points: the first two right under the first row of
+## ability boxes (just below their numbers - covering the modifier boxes),
+## the third just under the first modifier box.
+## Returns [top y of the box, x its little pointer points at].
+func _hint_anchor(i: int) -> Array:
+	if i == 2:
+		var m := _mod_rect(0)
+		return [m.end.y + 6.0, m.get_center().x]
+	return [_slot_rect(0).end.y + NUM_H, _left() + PANEL_W / 2.0]
+
+
+func _draw_hint(font: Font) -> void:
+	var anchor := _hint_anchor(_hint)
+	var top: float = anchor[0]
+	var point_x: float = anchor[1]
+	var w := PANEL_W - 20.0
+	var x := _left() + 10.0
+	var text: String = HINT_TEXTS[_hint]
+	var text_size: Vector2 = font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, w - HINT_PAD * 2.0, HINT_FONT)
+	var h := text_size.y + HINT_PAD * 2.0 + 9.0
+	var gold := Color(1.0, 0.85, 0.35)
+	# Little pointer up toward what it's about.
+	draw_colored_polygon(PackedVector2Array([Vector2(point_x - 4, top + 1), Vector2(point_x + 4, top + 1), Vector2(point_x, top - 4)]), gold)
+	var r := Rect2(x, top, w, h)
+	draw_rect(r, Color(0.05, 0.06, 0.14, 0.97), true)
+	draw_rect(r, gold, false, 1.0)
+	draw_multiline_string(font, Vector2(x + HINT_PAD, top + HINT_PAD + HINT_FONT), text, HORIZONTAL_ALIGNMENT_LEFT, w - HINT_PAD * 2.0, HINT_FONT, -1, Color(0.9, 0.92, 1.0))
+	var more := "%d/%d  -  any key or click" % [_hint + 1, _hint_total()]
+	var ms: Vector2 = font.get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
+	draw_string(font, Vector2(r.end.x - ms.x - HINT_PAD, r.end.y - 3), more, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, gold)
+
+
+func _hint_total() -> int:
+	return HINT_TEXTS.size() if _mods() else HINT_TEXTS.size() - 1
 
 
 # ----- box grid -----
@@ -239,6 +304,12 @@ func _input(event: InputEvent) -> void:
 		return
 	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion):
 		return
+	# Explainer boxes showing: any key press moves on, nothing else happens.
+	if _hint >= 0:
+		if event.is_pressed() and not event.is_echo() and not MenuKeys.too_soon(_opened_msec, 200):
+			_next_hint()
+		get_viewport().set_input_as_handled()
+		return
 	var count := _entries().size()
 	if area == Area.SLOTS and event.is_action_pressed("left"):
 		cell_col = wrapi(cell_col - 1, 0, _line_info(cell_line)["count"])
@@ -299,6 +370,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if _hint >= 0:
+		if event is InputEventMouseButton and event.pressed:
+			_next_hint()
+		accept_event()
+		return
 	if event is InputEventMouseMotion:
 		_hover(event.position)
 		return
@@ -599,6 +675,10 @@ func _draw() -> void:
 	var ts: Vector2 = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9)
 	draw_string(font, Vector2(r.position.x + (r.size.x - ts.x) / 2.0, r.position.y + 13), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 9,
 		accent_done if done_selected else Color(0.75, 0.77, 0.85))
+
+	# --- first-time explainer box, on top of everything ---
+	if _hint >= 0:
+		_draw_hint(font)
 
 
 func _draw_box(font: Font, r: Rect2, id: String, mod: bool) -> void:
