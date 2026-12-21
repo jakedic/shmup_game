@@ -36,14 +36,17 @@ const LAYERS := [
 
 const LEVEL_0_SCENE := "res://levels/level_0.tscn"
 const DYLAN_SCENE := "res://levels/dylan_level.tscn"
+# The middle dylan-row nodes: random waves from the waves/ folder, then the
+# badger boss (levels/badger_level.gd). dylan_level itself is only the final node.
+const BADGER_LEVEL_SCENE := "res://levels/badger_level.tscn"
 
 # node id -> level scene (node 0 is decided by get_level_scene(); shops use
 # SHOP_SCENE instead).
 const NODE_SCENES := {
 	1: LEVEL_0_SCENE,
 	3: LEVEL_0_SCENE,
-	4: DYLAN_SCENE,
-	6: DYLAN_SCENE,
+	4: BADGER_LEVEL_SCENE,
+	6: BADGER_LEVEL_SCENE,
 	7: DYLAN_SCENE,
 }
 const SHOP_NODES := [2, 5]
@@ -507,6 +510,17 @@ func has_won_run() -> bool:
 
 
 # ---------- Choosing & playing a node ----------
+
+## True while playing one of the map's middle levels - not the top node
+## (tutorial / level_0) or the bottom one (the final level), and not a shop.
+## level_0 checks this: on a middle node it plays WavePool.WAVE_COUNT random
+## waves from the waves/ folder and then its boss (levels/level_0.gd). (The
+## middle dylan-row nodes use levels/badger_level.gd, which always does.)
+## False outside a run (e.g. a level started from the Test menu).
+func uses_wave_pool() -> bool:
+	return pending_node_id >= 0 and pending_node_id != START_ID and pending_node_id != END_ID \
+		and not is_shop_node(pending_node_id)
+
 
 func select_and_play(node_id: int) -> void:
 	pending_node_id = node_id

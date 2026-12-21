@@ -173,6 +173,24 @@
 #   sway_time, swings_before_fire, charge_time, laser_time, laser_damage,
 #   spin_speed_deg, swing_pace_center, swing_pace_ends, ...
 #
+# ----- spawn_flower_2_squad_wave(config) - see enemies/flower2_squad.gd -----
+# A small triangle of flower enemy 2s that comes in together, piles up into
+# one spot, then scatters (one at the player, two out to the sides) and each
+# drifts toward the player.
+#   start_side    - OPTIONAL - Side it comes in from, default Side.TOP
+#   start_percent - where along that edge the triangle's center comes in.
+#                   Defaults to LANE_CENTER.
+#   entry_dir     - OPTIONAL - Vector2 direction it travels in (e.g.
+#                   Vector2(1, -0.5) = in from the left, angled up). Defaults
+#                   to straight in from its side.
+#   gather_distance - OPTIONAL - px it travels from its start before piling
+#                   up. Defaults: from the top, until gather_percent (0.25)
+#                   down the screen; from a side, GATHER_FROM_SIDE (108 - about
+#                   60px onto the screen).
+#   squad_size    - OPTIONAL - 1-3 flowers, default 3
+#   spacing       - OPTIONAL - px between flowers in the triangle, default 16
+#   entry_speed   - OPTIONAL - px/s they come in at, default 35
+#
 # ----- spawn_flower_squad_wave(config) - see enemies/flower_squad.gd -----
 # Three flowers falling in a zig-zag column that stop together to charge and
 # fire at set heights on the screen.
@@ -691,6 +709,48 @@ func spawn_flower_squad_wave(config: Dictionary) -> FlowerSquad:
 	spawn_flower_squad_wave(config)'s field list in the header comment
 	above."""
 	return spawn_flower_squad(_flower_spawn_config(config))
+
+
+const GATHER_FROM_SIDE := 108.0   # flower 2 squad from a side: px from its start (48px off screen) to where it piles up
+
+
+func spawn_flower_2_squad_wave(config: Dictionary) -> Flower2Squad:
+	"""Spawn a flower enemy 2 squad (see enemies/flower2_squad.gd) - see
+	spawn_flower_2_squad_wave(config)'s field list in the header comment."""
+	var size: Vector2 = get_viewport_rect().size
+	var spacing: float = config.get("spacing", 16.0)
+	var count: int = clampi(config.get("squad_size", 3), 1, 3)
+	# A small triangle around its center: one on top, two below.
+	var all_offsets: Array[Vector2] = [
+		Vector2(0.0, -spacing * 0.577),
+		Vector2(-spacing * 0.5, spacing * 0.289),
+		Vector2(spacing * 0.5, spacing * 0.289),
+	]
+	var squad := Flower2Squad.new()
+	var side: int = config.get("start_side", Side.TOP)
+	var percent: float = config.get("start_percent", LANE_CENTER)
+	if side == Side.TOP:
+		squad.center = Vector2(size.x * percent, FLOWER_ENTRY_Y - spacing)
+		squad.gather_distance = size.y * float(config.get("gather_percent", 0.25)) - squad.center.y
+	else:
+		squad.center = _side_point(side, percent)
+		squad.gather_distance = GATHER_FROM_SIDE
+	squad.gather_distance = config.get("gather_distance", squad.gather_distance)
+	var into_screen := {Side.TOP: Vector2.DOWN, Side.BOTTOM: Vector2.UP, Side.LEFT: Vector2.RIGHT, Side.RIGHT: Vector2.LEFT}
+	squad.entry_dir = config.get("entry_dir", into_screen[side])
+	squad.entry_speed = config.get("entry_speed", 35.0)
+	for i in count:
+		var f = config.get("enemy", FLOWER_2).instantiate()
+		add_child(f)
+		f.launch(squad.center + all_offsets[i], {"start_phase": 0.0})
+		f.squad_hold()
+		note_spawn(0.0)
+		if f.has_signal("died"):
+			f.died.connect(_on_enemy_died)
+		squad.members.append(f)
+		squad.offsets.append(all_offsets[i])
+	add_child(squad)
+	return squad
 
 
 func _flower_spawn_config(config: Dictionary) -> Dictionary:

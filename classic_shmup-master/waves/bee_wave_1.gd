@@ -37,8 +37,9 @@
 #
 #     waves = [..., _wave_bee_1_squads, _wave_bee_1_walls, _wave_bee_1_rows, ...]
 #
-# Want it as ONE wave instead? Call the parts from one wave function, waiting
-# for each to clear yourself - or just use the parts you want.
+# Want it as ONE wave instead? run(level) plays all three parts in a row
+# (await it): the squads, SQUADS_TIME later the asteroid walls, then the rows
+# WALLS_TIME after that (1.5s after the last wall bee, like the original).
 #
 # The spawn calls are the same as in the level, just with "level." in front -
 # they still go through the level's own spawn functions, so a level that
@@ -58,6 +59,19 @@ const ASTROID_SMALL := SquadWaveLevel.ASTROID_SMALL
 const WALL_SPEED := 70.2       # px/s the asteroid lines drift down (54 x 1.3)
 const MEDIUM_ASTEROID_SPEED := 85.0   # px/s - medium fast (small asteroids in the tutorial drift at 54)
 const WALL_BEE_SPEED := 185.0  # px/s for the asteroid-gap bees (normal bees fly 140 - too slow to catch a line this fast before it leaves the screen)
+
+
+const SQUADS_TIME := 9.0    # run(): seconds from the squads to the asteroid walls
+const WALLS_TIME := 10.25   # run(): seconds from the walls to the bee rows (the last wall bee is at 8.75s)
+
+
+## All three parts as one wave - await it.
+static func run(level: SquadWaveLevel) -> void:
+	squads(level)
+	await level.wait(SQUADS_TIME)
+	asteroid_walls(level)
+	await level.wait(WALLS_TIME)
+	bee_rows(level)
 
 
 ## Part 1: two bee squads + a medium asteroid, then two diagonal lines of bees.

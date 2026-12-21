@@ -14,6 +14,11 @@
 #              around it and the flower is destroyed. Blowing itself up gives
 #              no score - shooting it down first does.
 #
+# In a FLOWER 2 SQUAD (enemies/flower2_squad.gd, spawn_flower_2_squad_wave())
+# the squad moves it (Mode.SQUAD - it only spins) until it SCATTERs it:
+# it flies straight out in a direction for SCATTER_TIME, then drifts toward
+# the player (SEEK) from wherever it ended up, as above.
+#
 # Spawn it like any flower (spawn_flower_wave({"enemy": FLOWER_2, ...})) -
 # it starts at the top and comes in from there. In a FlowerSquad it still
 # floats and fires the laser like a normal flower.
@@ -35,6 +40,15 @@ const ENTRY_Y := 24.0             # drifts straight down until it's this far ont
 const SPIN_DEG := 60.0            # slow spin, degrees/second
 const LEAVE_MARGIN := 12.0        # once it's been on screen, drifting this far past any edge removes it
 
+# Coming in: it drifts straight down at entry_speed until it's seek_start_y
+# px down the screen, then starts going after the player. Defaults = the old
+# behavior (SEEK_SPEED until ENTRY_Y). A level can set them per flower, e.g.
+# to have it fall inside a ring of astroids at the ring's speed and only
+# break out once it's on screen (spawn_flower({..., "entry_speed": 35.0,
+# "seek_start_y": 80.0})).
+@export var entry_speed: float = SEEK_SPEED
+@export var seek_start_y: float = ENTRY_Y
+
 # ----- Arm + burst -----
 const TRIGGER_DISTANCE := 60.0    # px from the player's center (was 40)
 const ARM_TIME := 0.35            # pause before it bursts (was 0.5)
@@ -42,7 +56,16 @@ const ARM_SPIN_DEG := 540.0       # spins up to this by the end of the wind-up
 const ARM_PULSE := 0.15           # how much the flower swells while winding up
 const Flower2Roots := preload("res://enemy_bullets/flower2_roots.gd")
 
-enum Mode { SEEK, ARMED }
+# ----- Squad scatter (enemies/flower2_squad.gd) -----
+const SCATTER_SPEED := 110.0      # px/s flying out of the squad's pile
+const SCATTER_TIME := 0.45        # seconds it flies out before it starts drifting toward the player
+
+enum Mode { SEEK, ARMED, SQUAD, SCATTER }
+
+var _scatter_dir := Vector2.DOWN
+var _scatter_t := 0.0
+var _scatter_time := SCATTER_TIME
+var _scatter_grace := false   # off screen after scattering out? It isn't removed until it's been back on screen
 
 var _mode: int = Mode.SEEK
 var _heading := Vector2.DOWN
@@ -82,6 +105,39 @@ func custom_process(delta: float):
 			_process_seek(delta)
 		Mode.ARMED:
 			_process_armed(delta)
+		Mode.SQUAD:   # the squad moves it - it only spins
+			_spin += deg_to_rad(SPIN_DEG) * _spin_dir * delta
+			rotation = _spin
+		Mode.SCATTER:
+			_process_scatter(delta)
+
+
+## Flower 2 squad: the squad positions it from now on.
+func squad_hold() -> void:
+	_mode = Mode.SQUAD
+
+
+## Flower 2 squad: fly straight out along `dir` (`distance_mult` x the usual
+## SCATTER_SPEED x SCATTER_TIME), then drift toward the player from wherever
+## it ends up. If that leaves it off the screen it isn't removed - it only
+## counts as leaving once it's come back on (_left_screen()).
+func scatter(dir: Vector2, distance_mult: float = 1.0) -> void:
+	_mode = Mode.SCATTER
+	_scatter_dir = dir.normalized() if dir != Vector2.ZERO else Vector2.DOWN
+	_scatter_t = 0.0
+	_scatter_time = SCATTER_TIME * maxf(distance_mult, 0.0)
+	_heading = _scatter_dir   # carries on smoothly into the drift
+	_entered = true
+	_scatter_grace = true
+
+
+func _process_scatter(delta: float) -> void:
+	_spin += deg_to_rad(SPIN_DEG) * _spin_dir * delta
+	rotation = _spin
+	position += _scatter_dir * SCATTER_SPEED * delta
+	_scatter_t += delta
+	if _scatter_t >= _scatter_time:
+		_mode = Mode.SEEK
 
 
 func _process_seek(delta: float) -> void:
@@ -94,8 +150,8 @@ func _process_seek(delta: float) -> void:
 		return
 	var target = _player_center()
 	# Come in from the top first, then start drifting toward the player.
-	if position.y < ENTRY_Y or target == null:
-		position.y += SEEK_SPEED * delta
+	if position.y < seek_start_y or target == null:
+		position.y += entry_speed * delta
 		return
 	_entered = true
 	var to_player: Vector2 = target - global_position
@@ -142,8 +198,15 @@ func _left_screen() -> bool:
 	if not _entered:
 		return false
 	var size: Vector2 = get_viewport_rect().size
-	return position.x < -LEAVE_MARGIN or position.x > size.x + LEAVE_MARGIN \
+	var off := position.x < -LEAVE_MARGIN or position.x > size.x + LEAVE_MARGIN \
 		or position.y < -LEAVE_MARGIN or position.y > size.y + LEAVE_MARGIN
+	# Just scattered out of a squad: being off screen doesn't count until it's
+	# been back on screen.
+	if _scatter_grace:
+		if not off:
+			_scatter_grace = false
+		return false
+	return off
 
 
 ## Middle of the player's ship body (its hitbox), or null if there's no player.

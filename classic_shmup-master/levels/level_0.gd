@@ -56,8 +56,23 @@ const WAVE_6B_END_GAP := 6.0
 var _picked_waves: Array[Callable] = []
 
 
+# Played as one of the overworld's middle levels (GameProgress.uses_wave_pool()):
+# WavePool.WAVE_COUNT random waves from the waves/ folder, then the boss,
+# instead of the practice waves below.
+var _pool_picks: Array = []
+
+
 func _ready() -> void:
 	super._ready()   # TutorialLevel's setup (health refills, signal hookups, next_level)
+	if GameProgress.uses_wave_pool():
+		_pool_picks = WavePool.pick(WavePool.WAVE_COUNT)
+		print("level_0 (wave pool) waves this run: ", _pool_picks)
+		waves = []
+		for i in _pool_picks.size():
+			waves.append(_pool_wave)
+		waves.append(_wave_boss)
+		max_waves = waves.size()
+		return
 	# Swap in the practice wave list. Waves don't start until the start
 	# button, so replacing the list here is safe.
 	_pick_random_waves()
@@ -100,6 +115,15 @@ func _random_wave() -> void:
 		return   # (only if the pool was too small - see _pick_random_waves())
 	await _picked_waves[slot].call()
 	if slot == _picked_waves.size() - 1:
+		next_wave_after_last_spawn(BOSS_ARRIVAL_GAP)
+
+
+## Wave pool slot: plays this slot's wave from the waves/ folder. The last
+## one before the boss gets BOSS_ARRIVAL_GAP seconds before the boss comes in.
+func _pool_wave() -> void:
+	var slot: int = current_wave
+	await WavePool.play(self, _pool_picks[slot])
+	if slot == _pool_picks.size() - 1:
 		next_wave_after_last_spawn(BOSS_ARRIVAL_GAP)
 
 
