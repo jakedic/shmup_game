@@ -159,6 +159,11 @@ func _prevents_death() -> bool:
 	return false
 
 
+## Unlike the tutorial, absorbing and the bubble abilities have to be bought.
+func all_abilities_unlocked() -> bool:
+	return false
+
+
 ## Unlike the tutorial, this level has missions.
 func has_missions() -> bool:
 	return true

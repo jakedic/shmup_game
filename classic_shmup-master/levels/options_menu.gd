@@ -212,7 +212,7 @@ func _draw() -> void:
 	var title := "OPTIONS"
 	var ts: Vector2 = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 	draw_string(font, Vector2((size.x - ts.x) / 2.0, 30), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.85, 0.2))
-	draw_string(font, Vector2(10, 46), "Power-up rules (saved, apply to new runs and levels)", HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 6, dim)
+	draw_string(font, Vector2(10, 46), "Saved. Power-up rules apply to new runs and levels.", HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 6, dim)
 
 	for i in _rows().size():
 		if not _row_visible(i):

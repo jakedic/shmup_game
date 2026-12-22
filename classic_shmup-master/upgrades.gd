@@ -11,9 +11,17 @@
 # PAGES AND STEPS: every upgrade sits on a page of the menu (`page`) at a
 # step (`step`). A page shows its lowest step that isn't maxed yet; step 2
 # only shows up (and can be bought) once every step-1 upgrade on that page is
-# maxed, and so on - e.g. page 1 is Onsite Repairs, then Upgraded Onsite
-# Repairs. Several upgrades can share a page AND a step (page 9's three
-# Fusion Powers) - they're shown together, each with its own Buy button.
+# maxed, and so on - e.g. page 2 is Onsite Repairs, then Upgraded Onsite
+# Repairs. Several upgrades can share a page AND a step (page 10's three
+# Fusion Powers, page 1's two bubble abilities) - they're shown together, each with its own Buy button.
+#
+# LOCKED: nothing but Phase Absorption (ABSORB, page 1) can be seen or bought
+# until Phase Absorption is bought. Upgrades with an "after" list stay locked
+# until those are maxed too. The menu shows a locked upgrade as just a lock - no
+# name, description, cost or requirements (is_locked()).
+#
+# ABILITIES: Phase Absorption, Bubble Battery and Bubble Burst switch on things
+# the player can't do without them. Gameplay code asks ability_unlocked().
 #
 # Each upgrade:
 #   id           - saved key; also what the game reads (see the helpers below)
@@ -53,6 +61,13 @@
 # matters with level_of("<id>").
 extends RefCounted
 
+const TestOptions := preload("res://test_options.gd")
+
+# Abilities the player starts without (see ability_unlocked()).
+const ABSORB := "ability_absorb"                 # the absorb beam (so also transformations, bubbles and combining them)
+const BUBBLE_CHARGE := "ability_bubble_charge"   # shots power up a bubble
+const BUBBLE_POP := "ability_bubble_pop"         # jumping on a bubble pops it
+
 const LEVEL_HEAL := "level_heal"
 const LEVEL_HEAL_2 := "level_heal_2"
 const FUSION_DOUBLE := "fusion_double"
@@ -78,9 +93,31 @@ const FUSION_STICKY_ROOTS := "fusion_cross_sticky_seed"
 const BOGO_POGO_SPEND := 30000
 
 const ALL := [
-	# ----- Page 1: Onsite Repairs -----
+	# ----- Page 1: Abilities (absorbing first, then the two bubble ones) -----
 	{
-		"id": LEVEL_HEAL, "page": 1, "step": 1,
+		"id": ABSORB, "page": 1, "step": 1,
+		"name": "Phase Absorption",
+		"description": "At 4x multiplier, press K to fire an absorb beam. Hit an enemy ship with it to take on its form for a while, then press K again to shoot the form out as a bubble.",
+		"max_level": 1, "cost": 1,
+		"requirements": [],
+	},
+	{
+		"id": BUBBLE_CHARGE, "page": 1, "step": 2,
+		"name": "Bubble Battery",
+		"description": "Shoot a bubble to charge it up. A charged bubble damages the enemies it hits.",
+		"max_level": 1, "cost": 3,
+		"requirements": [],
+	},
+	{
+		"id": BUBBLE_POP, "page": 1, "step": 2,
+		"name": "Bubble Burst",
+		"description": "Jump on a bubble to pop it in a big explosion.",
+		"max_level": 1, "cost": 3,
+		"requirements": [],
+	},
+	# ----- Page 2: Onsite Repairs -----
+	{
+		"id": LEVEL_HEAL, "page": 2, "step": 1,
 		"name": "Onsite Overhaul",
 		"description": "Heal part of your max health every time you clear a level. Adds to Meticulous Mending.",
 		"max_level": 10, "cost": 1,
@@ -88,16 +125,16 @@ const ALL := [
 		"requirements": [],
 	},
 	{
-		"id": LEVEL_HEAL_2, "page": 1, "step": 2,
+		"id": LEVEL_HEAL_2, "page": 2, "step": 2,
 		"name": "Optimized Onsite Overhaul",
 		"description": "Heal even more of your max health every time you clear a level.",
 		"max_level": 10, "cost": 2,
 		"value_base": 10, "per_level": 1, "value_text": "%s%% of max health after each level",
 		"requirements": [{"stat": "health_healed", "goal": 50, "text": "Heal 50 health in total"}],
 	},
-	# ----- Page 2: Rare Resources -----
+	# ----- Page 3: Rare Resources -----
 	{
-		"id": FUSION_DOUBLE, "page": 2, "step": 1,
+		"id": FUSION_DOUBLE, "page": 3, "step": 1,
 		"name": "Rare Resources",
 		"description": "When two bubbles combine into a power, there's a chance the power-up comes in at level 2 (two levels at once).",
 		"max_level": 10, "cost": 1,
@@ -105,7 +142,7 @@ const ALL := [
 		"requirements": [{"stat": "powerups_lv2", "goal": 5, "text": "Get 5 power-ups to level 2"}],
 	},
 	{
-		"id": FUSION_DOUBLE_2, "page": 2, "step": 2,
+		"id": FUSION_DOUBLE_2, "page": 3, "step": 2,
 		"name": "Refined Rare Resources",
 		"description": "A bigger chance that a combined bubble's power-up comes in at level 2.",
 		"max_level": 10, "cost": 2,
@@ -113,16 +150,16 @@ const ALL := [
 		"requirements": [{"stat": "powerups_lv2", "goal": 20, "text": "Get 20 power-ups to level 2"}],
 	},
 	{
-		"id": FUSION_TRIPLE, "page": 2, "step": 3,
+		"id": FUSION_TRIPLE, "page": 3, "step": 3,
 		"name": "Elite Equipment",
 		"description": "When two bubbles combine into a power, there's a chance the power-up comes in at level 3 (three levels at once).",
 		"max_level": 5, "cost": 8,
 		"value_base": 0, "per_level": 1, "value_text": "%s%% chance of a level 3 power-up",
 		"requirements": [{"stat": "powerups_lv3", "goal": 20, "text": "Get 20 power-ups to level 3"}],
 	},
-	# ----- Page 3: Bee Powerup Expansion -----
+	# ----- Page 4: Bee Powerup Expansion -----
 	{
-		"id": BEE_EXPANSION_1, "page": 3, "step": 1,
+		"id": BEE_EXPANSION_1, "page": 4, "step": 1,
 		"name": "Bee Enhancement Expansion 1",
 		"description": "Unlock more yellow power-ups: Secure Splashdown, Safety Sphere and Second Wind.",
 		"max_level": 1, "cost": 5,
@@ -132,7 +169,7 @@ const ALL := [
 		],
 	},
 	{
-		"id": BEE_EXPANSION_2, "page": 3, "step": 2,
+		"id": BEE_EXPANSION_2, "page": 4, "step": 2,
 		"name": "Bee Enhancement Expansion 2",
 		"description": "Unlock more yellow power-ups: Long Shot, Sharp-eyed Shot and Focused Fire.",
 		"max_level": 1, "cost": 10,
@@ -141,9 +178,9 @@ const ALL := [
 			{"stat": "kills_yellow", "goal": 45, "text": "Destroy 45 bee enemies"},
 		],
 	},
-	# ----- Page 4: Hive Powerup Expansion -----
+	# ----- Page 5: Hive Powerup Expansion -----
 	{
-		"id": HIVE_EXPANSION_1, "page": 4, "step": 1,
+		"id": HIVE_EXPANSION_1, "page": 5, "step": 1,
 		"name": "Hive Enhancement Expansion 1",
 		"description": "Unlock more orange power-ups: Rupturous Reconstruction, Comb Conversion and Waxy Windup.",
 		"max_level": 1, "cost": 5,
@@ -153,7 +190,7 @@ const ALL := [
 		],
 	},
 	{
-		"id": HIVE_EXPANSION_2, "page": 4, "step": 2,
+		"id": HIVE_EXPANSION_2, "page": 5, "step": 2,
 		"name": "Hive Enhancement Expansion 2",
 		"description": "Unlock more orange power-ups: Flawless Fabrication and Bullet Barrier.",
 		"max_level": 1, "cost": 10,
@@ -162,9 +199,9 @@ const ALL := [
 			{"stat": "kills_hive", "goal": 45, "text": "Destroy 45 hive enemies"},
 		],
 	},
-	# ----- Page 5: Flower Powerup Expansion -----
+	# ----- Page 6: Flower Powerup Expansion -----
 	{
-		"id": FLOWER_EXPANSION_1, "page": 5, "step": 1,
+		"id": FLOWER_EXPANSION_1, "page": 6, "step": 1,
 		"name": "Flower Enhancement Expansion 1",
 		"description": "Unlock more white power-ups: Battle Buds, Bouncing Bloom and Bubble Bloom.",
 		"max_level": 1, "cost": 5,
@@ -174,7 +211,7 @@ const ALL := [
 		],
 	},
 	{
-		"id": FLOWER_EXPANSION_2, "page": 5, "step": 2,
+		"id": FLOWER_EXPANSION_2, "page": 6, "step": 2,
 		"name": "Flower Enhancement Expansion 2",
 		"description": "Unlock more white power-ups: Bombastic Burst, Meticulous Mending and Sequential Shot.",
 		"max_level": 1, "cost": 10,
@@ -183,54 +220,54 @@ const ALL := [
 			{"stat": "kills_flower", "goal": 45, "text": "Destroy 45 flower enemies"},
 		],
 	},
-	# ----- Page 6: Mechanical Rebirth -----
+	# ----- Page 7: Mechanical Rebirth -----
 	{
-		"id": EXTRA_LIFE_1, "page": 6, "step": 1,
+		"id": EXTRA_LIFE_1, "page": 7, "step": 1,
 		"name": "Remarkable Revival",
 		"description": "Get an extra life: the first time you die in a run, you come back at full health instead.",
 		"max_level": 1, "cost": 10,
 		"requirements": [{"stat": "runs_started", "goal": 5, "text": "Play 5 runs"}],
 	},
 	{
-		"id": EXTRA_LIFE_2, "page": 6, "step": 2,
+		"id": EXTRA_LIFE_2, "page": 7, "step": 2,
 		"name": "Remarkable Revival 2",
 		"description": "Get one more extra life (2 per run).",
 		"max_level": 1, "cost": 30,
 		"requirements": [{"stat": "runs_won", "goal": 3, "text": "Beat the solar system 3 times"}],
 	},
-	# ----- Page 7: Auto-Enhancements -----
+	# ----- Page 8: Auto-Enhancements -----
 	{
-		"id": AUTO_ENHANCE, "page": 7, "step": 1,
+		"id": AUTO_ENHANCE, "page": 8, "step": 1,
 		"name": "Auto-Advancements",
 		"description": "If you haven't earned 3 power-ups in a level, a random gray power-up is added to your end-of-level choice.",
 		"max_level": 1, "cost": 5,
 		"requirements": [{"stat": "powerups_gray", "goal": 5, "text": "Get 5 gray power-ups"}],
 	},
-	# ----- Page 8: Extra Inventory -----
+	# ----- Page 9: Extra Inventory -----
 	{
-		"id": EXTRA_PACKS, "page": 8, "step": 1,
+		"id": EXTRA_PACKS, "page": 9, "step": 1,
 		"name": "Increased Inventory",
 		"description": "The shop has three packs on the right side.",
 		"max_level": 1, "cost": 10,
 		"requirements": [{"stat": "shop_spent", "goal": 100000, "text": "Spend $100,000 at the shop", "money": true}],
 	},
 	{
-		"id": EXTRA_BOTTOM, "page": 8, "step": 2,
+		"id": EXTRA_BOTTOM, "page": 9, "step": 2,
 		"name": "Increased Inventory II",
 		"description": "The shop has three items along the bottom.",
 		"max_level": 1, "cost": 10,
 		"requirements": [{"stat": "shop_spent", "goal": 1000000, "text": "Spend $1,000,000 at the shop", "money": true}],
 	},
 	{
-		"id": BOGO_POGO, "page": 8, "step": 3,
+		"id": BOGO_POGO, "page": 9, "step": 3,
 		"name": "Bogo Buyer",
 		"description": "Every $30,000 you spend in the shop in a run earns you a free random item from the bottom of the shop.",
 		"max_level": 1, "cost": 30,
 		"requirements": [{"stat": "shop_spent", "goal": 5000000, "text": "Spend $5,000,000 at the shop", "money": true}],
 	},
-	# ----- Page 9: Fusion Powers (bought separately, all on one page) -----
+	# ----- Page 10: Fusion Powers (bought separately, all on one page) -----
 	{
-		"id": FUSION_HONEYED_POLLEN, "page": 9, "step": 1,
+		"id": FUSION_HONEYED_POLLEN, "page": 10, "step": 1,
 		"name": "Amalgamation Augmentations: Honeyed Pollen",
 		"description": "Yellow + orange bubbles can give the Honeyed Pollen mixed power-up.",
 		"max_level": 1, "cost": 20,
@@ -238,7 +275,7 @@ const ALL := [
 		"requirements": [],
 	},
 	{
-		"id": FUSION_SEEDED_POLLEN, "page": 9, "step": 1,
+		"id": FUSION_SEEDED_POLLEN, "page": 10, "step": 1,
 		"name": "Amalgamation Augmentations: Seeded Pollen",
 		"description": "Yellow + white bubbles can give the Seeded Pollen mixed power-up.",
 		"max_level": 1, "cost": 20,
@@ -246,7 +283,7 @@ const ALL := [
 		"requirements": [],
 	},
 	{
-		"id": FUSION_STICKY_ROOTS, "page": 9, "step": 1,
+		"id": FUSION_STICKY_ROOTS, "page": 10, "step": 1,
 		"name": "Amalgamation Augmentations: Sticky Roots",
 		"description": "Orange + white bubbles can give the Sticky Roots mixed power-up.",
 		"max_level": 1, "cost": 20,
@@ -334,12 +371,20 @@ static func value_text(upgrade: Dictionary, level: int) -> String:
 static func unmet_after(upgrade: Dictionary) -> Array:
 	"""Names of the upgrades that have to be maxed before this one (the
 	"after" list - the step before it on its page is already handled by the
-	page only showing it once that's done)."""
+	page only showing it once that's done). Until Phase Absorption is bought
+	it's what every other upgrade is waiting for."""
+	if upgrade.id != ABSORB and not is_maxed(ABSORB):
+		return [String(get_upgrade(ABSORB).name)]
 	var out: Array = []
 	for id in upgrade.get("after", []):
 		if not is_maxed(String(id)):
 			out.append(String(get_upgrade(String(id)).get("name", id)))
 	return out
+
+
+static func is_locked(upgrade: Dictionary) -> bool:
+	"""Locked = the menu shows a lock and nothing about the upgrade."""
+	return not is_maxed(upgrade.id) and not unmet_after(upgrade).is_empty()
 
 
 static func requirement_progress(req: Dictionary) -> int:
@@ -414,6 +459,16 @@ static func buy(upgrade: Dictionary) -> bool:
 
 
 # ===== What the game reads =====
+
+## Can the player use this ability (ABSORB, BUBBLE_CHARGE, BUBBLE_POP)? Always
+## yes in Test-menu launches, and in levels that teach them (the original
+## tutorial - TutorialLevel.all_abilities_unlocked()).
+static func ability_unlocked(id: String) -> bool:
+	if owns(id) or TestOptions.launched_from_test_menu:
+		return true
+	var level = GameShell.current_scene()
+	return level != null and level.has_method("all_abilities_unlocked") and level.all_abilities_unlocked()
+
 
 ## Onsite Repairs (both steps): fraction of max health healed when a level is cleared.
 static func level_heal_fraction() -> float:

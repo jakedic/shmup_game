@@ -7,8 +7,8 @@
 # and check e.g. `GameOptions.is_on(GameOptions.LAST_3_PER_LEVEL)` or
 # `GameOptions.max_active()`.
 #
-# The switches start OFF (except "Ability modifier boxes", on by default
-# since 2026-12-17), so the game plays exactly as before until
+# The switches start OFF (except "Ability modifier boxes" and "Visual
+# jump indicator", on by default), so the game plays exactly as before until
 # "Limit active abilities" is turned on. Turning one off again puts everything back to the old behavior
 # (nothing is lost - benched abilities just count as active again).
 #
@@ -25,6 +25,11 @@ extends RefCounted
 # a 4th new one drops the oldest. Level-ups of something you already have
 # don't count. See Stats.add_leveled_powerup().
 const LAST_3_PER_LEVEL := "last_3_per_level"
+# Transformations (absorbed enemy forms) don't run out: the form's timer is
+# paused, so it lasts until the level ends or you lose a life (health hits 0 -
+# an extra life is used, or the tutorial catches it). You can still fire it
+# off early as a bubble. See PlayerTransformations / Player._end_kept_form().
+const KEEP_TRANSFORMATIONS := "keep_transformations"
 # At most max_active() kept-for-the-run power-ups are switched on at once. The
 # rest are benched (kept, with their levels, but doing nothing). Picked in the
 # Abilities menu (active_abilities_menu.gd) - from the pause menu, and it pops
@@ -52,6 +57,11 @@ const _OLD_BOX_TYPES := "box_types"
 # Stats.get_modifier_for()). Only does anything with ACTIVE_LIMIT on.
 const ABILITY_MODIFIERS := "ability_modifiers"
 
+# --- Visual ---
+# A border around the ship showing the jump: green = can jump, gray filling in
+# from top to bottom = recharging. See player/jump_ready_outline.gd.
+const JUMP_INDICATOR := "jump_indicator"
+
 const LEVEL_KEEP_COUNT := 3
 const ACTIVE_COUNT_MAX := 12          # most ability boxes in all (extras are dropped)
 const BOXES_PER_TYPE_MAX := 4
@@ -76,10 +86,14 @@ const SAVE_SECTION := "gameplay"
 # 3: "Box types" on/off and "Ability boxes (any type)" were replaced by the
 #    Any box type (2026-12-18) - a save with Box types off becomes that many
 #    Any boxes and no typed ones.
-const SAVE_VERSION := 3
+# 4: "Visual jump indicator" became on by default (2026-12-22) - switched on
+#    once for older saves.
+const SAVE_VERSION := 4
 const VERSION_KEY := "_version"
 
 static var values := {
+	JUMP_INDICATOR: true,       # default on (2026-12-22)
+	KEEP_TRANSFORMATIONS: false,
 	LAST_3_PER_LEVEL: false,
 	ACTIVE_LIMIT: false,
 	ABILITY_MODIFIERS: true,    # default on (2026-12-17)
@@ -93,6 +107,10 @@ static var values := {
 static var _loaded := false
 
 const MENU_ROWS := [
+	{"id": JUMP_INDICATOR, "type": "toggle", "name": "Visual jump indicator",
+		"desc": "Green border around your ship when you can jump. After a jump it fills in gray, top to bottom, until it's ready."},
+	{"id": KEEP_TRANSFORMATIONS, "type": "toggle", "name": "Keep transformations",
+		"desc": "Transformations last until the level ends or you lose a life, instead of running out."},
 	{"id": LAST_3_PER_LEVEL, "type": "toggle", "name": "Keep last 3 per level",
 		"desc": "Only your last 3 new power-ups in a level are kept. Level-ups don't count."},
 	{"id": ACTIVE_LIMIT, "type": "toggle", "name": "Limit active abilities",
@@ -202,6 +220,8 @@ static func _ensure_loaded() -> void:
 		for t in BOX_TYPE_LIST:
 			values[t[1]] = 0
 		values[BOXES_ANY] = clampi(int(cfg.get_value(SAVE_SECTION, _OLD_ACTIVE_COUNT, 6)), 1, ACTIVE_COUNT_MAX)
+	if version < 4:
+		values[JUMP_INDICATOR] = true
 	if version < SAVE_VERSION:
 		save()
 

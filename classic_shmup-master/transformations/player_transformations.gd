@@ -1,6 +1,8 @@
 extends RefCounted
 class_name PlayerTransformations
 
+const GameOptions := preload("res://game_options.gd")
+
 ## Handles turning the player into an absorbed enemy's form (transform_yellow,
 ## transform_red, ...) and the timer that reverts it automatically.
 ##
@@ -39,6 +41,9 @@ static func transform_yellow(player: Player) -> void:
 	if player.transformation_timer:
 		player.transformation_timer.stop()
 		player.transformation_timer.start(player.transformation_duration)
+		# Options "Keep transformations": the timer holds - the form lasts until
+		# the level ends or a life is lost (Player._end_kept_form()).
+		player.transformation_timer.paused = GameOptions.is_on(GameOptions.KEEP_TRANSFORMATIONS)
 
 	Stats.set_form_modifier("transform_yellow", {
 		"player": {
@@ -81,6 +86,9 @@ static func transform_red(player: Player) -> void:
 	if player.transformation_timer:
 		player.transformation_timer.stop()
 		player.transformation_timer.start(player.transformation_duration)
+		# Options "Keep transformations": the timer holds - the form lasts until
+		# the level ends or a life is lost (Player._end_kept_form()).
+		player.transformation_timer.paused = GameOptions.is_on(GameOptions.KEEP_TRANSFORMATIONS)
 
 	Stats.set_form_modifier("transform_red", {
 		"player": {
@@ -119,6 +127,9 @@ static func transform_hive(player: Player) -> void:
 	if player.transformation_timer:
 		player.transformation_timer.stop()
 		player.transformation_timer.start(player.transformation_duration)
+		# Options "Keep transformations": the timer holds - the form lasts until
+		# the level ends or a life is lost (Player._end_kept_form()).
+		player.transformation_timer.paused = GameOptions.is_on(GameOptions.KEEP_TRANSFORMATIONS)
 
 	Stats.set_form_modifier("transform_hive", {
 		"player": {
@@ -144,6 +155,9 @@ static func transform_flower(player: Player) -> void:
 	if player.transformation_timer:
 		player.transformation_timer.stop()
 		player.transformation_timer.start(player.transformation_duration)
+		# Options "Keep transformations": the timer holds - the form lasts until
+		# the level ends or a life is lost (Player._end_kept_form()).
+		player.transformation_timer.paused = GameOptions.is_on(GameOptions.KEEP_TRANSFORMATIONS)
 
 	# No stat changes for now - add them here (same format as
 	# transform_yellow / transform_hive). Still registered so reverting
@@ -172,6 +186,9 @@ static func transform_gray(player: Player) -> void:
 	if player.transformation_timer:
 		player.transformation_timer.stop()
 		player.transformation_timer.start(player.transformation_duration)
+		# Options "Keep transformations": the timer holds - the form lasts until
+		# the level ends or a life is lost (Player._end_kept_form()).
+		player.transformation_timer.paused = GameOptions.is_on(GameOptions.KEEP_TRANSFORMATIONS)
 
 	var homing: bool = player.get_meta("gray_homing_next", false)
 	if player.has_meta("gray_homing_next"):
@@ -199,6 +216,9 @@ static func _start_placeholder_form(player: Player, form: String, flash_color: C
 	if player.transformation_timer:
 		player.transformation_timer.stop()
 		player.transformation_timer.start(player.transformation_duration)
+		# Options "Keep transformations": the timer holds - the form lasts until
+		# the level ends or a life is lost (Player._end_kept_form()).
+		player.transformation_timer.paused = GameOptions.is_on(GameOptions.KEEP_TRANSFORMATIONS)
 
 	# Empty for now - this is where the form's stat changes go, e.g.
 	# {"player": {"speed": {"op": "mult", "value": 1.5}}}. It's still

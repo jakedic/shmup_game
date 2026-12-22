@@ -15,6 +15,8 @@ signal bounced_off_player(total_bounces: int)
 # long it's allowed to keep bouncing before it's forced to pop on its own.
 @export var bubble_lifetime: float = 3600.0
 
+const Upgrades := preload("res://upgrades.gd")   # charging and jump-popping are permanent upgrades
+
 # Pop explosion damage = bubble damage x this. Jumping on a bubble hits
 # harder than any other pop, so it beats armor a plain jump landing (3
 # damage, player/landing_shockwave.gd) can't get through - e.g. the armor-3
@@ -565,11 +567,12 @@ func _on_shot(bullet: Area2D) -> void:
 	  passes through    - the bullet isn't used up: it does any of the above
 	                      and keeps going to hit whatever is behind
 	With none of the first three on, shots just pass through the bubble.
+	Powering up needs the Bubble Battery permanent upgrade.
 	With the Test menu's "Pops after 10 bounces" on, every shot also gives
 	it BOUNCE_POP_SHOT_REFRESH more bounces (before any knock-back bounce)."""
 	_add_bounces(BOUNCE_POP_SHOT_REFRESH)
 	var explodes := TestOptions.is_on(TestOptions.BUBBLE_SHOT_EXPLODES)
-	var charges := TestOptions.is_on(TestOptions.BUBBLE_SHOT_CHARGES)
+	var charges := TestOptions.is_on(TestOptions.BUBBLE_SHOT_CHARGES) and Upgrades.ability_unlocked(Upgrades.BUBBLE_CHARGE)
 	var bounces := TestOptions.is_on(TestOptions.BUBBLE_SHOT_BOUNCES)
 	if not (explodes or charges or bounces):
 		return
@@ -634,7 +637,8 @@ func on_shockwave_hit(center: Vector2) -> void:
 						  normal form and the bubble is carrying something.
 	  pops + explodes   - pops in a big explosion (like shooting it)
 	  powers up (normal)- bounces off the ring and becomes charged
-	If it doesn't pop, it always bounces off the ring."""
+	If it doesn't pop, it always bounces off the ring. Popping needs the Bubble
+	Burst permanent upgrade, powering up needs Bubble Battery."""
 	if ignore_landing_for > 0.0 and time_elapsed < ignore_landing_for:
 		ignore_landing_for = 0.0   # only the landing of the jump it was fired in
 		return
@@ -644,7 +648,7 @@ func on_shockwave_hit(center: Vector2) -> void:
 	var regained := false
 	if TestOptions.is_on(TestOptions.BUBBLE_JUMP_REGAINS):
 		regained = _give_power_to_player()
-	if TestOptions.is_on(TestOptions.BUBBLE_JUMP_EXPLODES):
+	if TestOptions.is_on(TestOptions.BUBBLE_JUMP_EXPLODES) and Upgrades.ability_unlocked(Upgrades.BUBBLE_POP):
 		pop_bubble("bubble_jump_pop")
 		queue_free()
 		return
@@ -655,7 +659,7 @@ func on_shockwave_hit(center: Vector2) -> void:
 
 	_bounce_away_from(center)
 	flash_white()
-	if TestOptions.is_on(TestOptions.BUBBLE_JUMP_CHARGES):
+	if TestOptions.is_on(TestOptions.BUBBLE_JUMP_CHARGES) and Upgrades.ability_unlocked(Upgrades.BUBBLE_CHARGE):
 		_become_shockwave_charged("bubble_charged")
 
 func _send_shockwave() -> void:

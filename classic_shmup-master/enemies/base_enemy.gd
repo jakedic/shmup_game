@@ -94,6 +94,18 @@ var _armor_outline = null   # EnemyOutline (untyped so its own methods resolve a
 var damage_only_from: Array = []
 var _filter_outline = null   # EnemyOutline shown while damage_only_from is set
 
+# ===== JUMP KILL (green outline) =====
+# A green border means "jump on it": landing on this enemy, or close enough for
+# the jump's shockwave to reach it, kills it outright - whatever its health or
+# armor - and sets off a bigger green shockwave from it
+# (PlayerMovement.spawn_green_shockwave()). A green shockwave sets off other
+# green-bordered enemies too. Turn it on with set_jump_kill(true). Nothing else
+# can hurt it - shots, blasts and being flown into just make the border blink.
+var jump_kill: bool = false
+const JUMP_KILL_COLOR := Color(0.3, 0.95, 0.4, 1.0)   # same green as the ship's jump-ready border
+const JUMP_KILL_OUTLINE_WIDTH := 1.5
+var _jump_kill_outline = null   # EnemyOutline
+
 @onready var screensize = get_viewport_rect().size
 
 func _ready():
@@ -145,6 +157,30 @@ func set_damage_only_from(sources: Array, outline_color: Color = Color(0, 0, 0, 
 		_filter_outline.outline_color = outline_color
 		_filter_outline.width = outline_width
 		add_child(_filter_outline)
+
+func set_jump_kill(enabled: bool) -> void:
+	"""Green border: a jump on or next to this enemy kills it, and nothing else can (see
+	jump_kill). Call after add_child()."""
+	jump_kill = enabled
+	if is_instance_valid(_jump_kill_outline):
+		_jump_kill_outline.queue_free()
+	_jump_kill_outline = null
+	if enabled:
+		_jump_kill_outline = EnemyOutlineScript.new()
+		_jump_kill_outline.name = "JumpKillOutline"
+		_jump_kill_outline.outline_color = JUMP_KILL_COLOR
+		_jump_kill_outline.width = JUMP_KILL_OUTLINE_WIDTH
+		add_child(_jump_kill_outline)
+
+func die_from_jump() -> void:
+	"""A jump got this green-bordered enemy: dies no matter what
+	health, armor or invincibility it has. Counts as a normal jump kill."""
+	if not is_alive:
+		return
+	GameShell.multiplier_on_damage_dealt(maxi(current_health, 0))
+	current_health = 0
+	health_changed.emit(current_health, max_health)
+	die({"source": "jump_landing", "jump_kill": true})
 
 func custom_ready():
 	"""Override this in child classes for custom initialization"""
@@ -369,6 +405,20 @@ func take_damage(damage_amount: int = 1, context: Dictionary = {}) -> bool:
 		return true
 
 	if is_invincible:
+		return false
+
+	# Green border: only a jump's shockwave works, and it explodes into a
+	# green one of its own (landing right on it: see die_from_jump()).
+	if jump_kill:
+		if context.get("source", "") == "jump_landing":
+			var at := global_position
+			var level := get_parent()
+			die_from_jump()
+			# Loaded at runtime, like the other player scripts in die().
+			load("res://player/player_movement.gd").spawn_green_shockwave(level, at)
+			return true
+		if is_instance_valid(_jump_kill_outline):
+			_jump_kill_outline.flash()
 		return false
 
 	# Damage filter (see damage_only_from): hits from anything else bounce off.

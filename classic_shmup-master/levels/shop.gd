@@ -519,7 +519,7 @@ func _pack_pool(pack_type: String, target_level: int = 1) -> Array:
 func _gray_pool() -> Array:
 	var out: Array = []
 	for p: Dictionary in PlayerPowerUps.GRAY_POWERUPS:
-		if not PlayerPowerUps.is_maxed(p.get("id", "")):
+		if not PlayerPowerUps.is_maxed(p.get("id", "")) and not PlayerPowerUps.is_locked(p.get("id", "")):
 			out.append(p)
 	return out
 

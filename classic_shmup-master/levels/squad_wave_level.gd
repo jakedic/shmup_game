@@ -461,10 +461,25 @@ func spawn_drift_wave(config: Dictionary) -> void:
 		# tell the level when it will appear (for next_wave_after_last_spawn()).
 		note_spawn(start_delay)
 		hold_wave_for_spawn()
+		astroid_config["wave_serial"] = _wave_serial   # see cancel_pending_astroids()
 		get_tree().create_timer(start_delay, false).timeout.connect(_spawn_delayed_drift.bind(astroid_config))
 
 
+## Call off every astroid / drift enemy this wave still has waiting on a
+## start_delay (drift waves, walls, rings), e.g. once the wave's goal is met.
+## What's already on screen stays. Only for waves whose delayed spawns are all
+## of those kinds.
+func cancel_pending_astroids() -> void:
+	_cancelled_wave_serial = _wave_serial
+	_pending_spawns = 0
+	_wave_last_spawn_time = _level_time
+
+var _cancelled_wave_serial := -1
+
+
 func _spawn_delayed_drift(astroid_config: Dictionary) -> void:
+	if int(astroid_config.get("wave_serial", 0)) <= _cancelled_wave_serial:
+		return   # called off - see cancel_pending_astroids()
 	release_wave_spawn()
 	spawn_astroid(astroid_config)
 
@@ -617,6 +632,7 @@ func _spawn_astroid_on_path(scene: PackedScene, pos: Vector2, velocity: Vector2,
 	# Same delayed-spawn handling spawn_drift_wave() uses.
 	note_spawn(delay)
 	hold_wave_for_spawn()
+	astroid_config["wave_serial"] = _wave_serial   # see cancel_pending_astroids()
 	get_tree().create_timer(delay, false).timeout.connect(_spawn_delayed_drift.bind(astroid_config))
 
 

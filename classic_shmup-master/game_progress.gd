@@ -79,6 +79,9 @@ var abilities_hint_seen: bool = false
 # Save-file key for it. Renamed once (2026-12-21) so the boxes show again for
 # testing - change it again to reset it the same way.
 const ABILITIES_HINT_KEY := "abilities_hint_seen_v2"
+# The medal for finishing the tutorial has been earned (award_tutorial_medal()).
+# New Game resets it.
+var tutorial_medal_earned: bool = false
 # Medals from completing level missions (levels/missions.gd). Kept across
 # runs; only New Game resets them.
 var medals: int = 0
@@ -253,6 +256,7 @@ func save_game() -> void:
 	cfg.set_value(SAVE_SECTION, "medal_hint_seen", medal_hint_seen)
 	cfg.set_value(SAVE_SECTION, ABILITIES_HINT_KEY, abilities_hint_seen)
 	cfg.set_value(SAVE_SECTION, "medals", medals)
+	cfg.set_value(SAVE_SECTION, "tutorial_medal_earned", tutorial_medal_earned)
 	cfg.set_value(SAVE_SECTION, "upgrades", upgrade_levels)
 	cfg.set_value(SAVE_SECTION, "requirements_done", completed_requirements)
 	cfg.set_value(SAVE_SECTION, "stats", lifetime_stats)
@@ -267,6 +271,7 @@ func load_game() -> void:
 	medal_hint_seen = false
 	abilities_hint_seen = false
 	medals = 0
+	tutorial_medal_earned = false
 	upgrade_levels = {}
 	completed_requirements = []
 	lifetime_stats = {}
@@ -279,6 +284,7 @@ func load_game() -> void:
 		medal_hint_seen = bool(cfg.get_value(SAVE_SECTION, "medal_hint_seen", false))
 		abilities_hint_seen = bool(cfg.get_value(SAVE_SECTION, ABILITIES_HINT_KEY, false))
 		medals = int(cfg.get_value(SAVE_SECTION, "medals", 0))
+		tutorial_medal_earned = bool(cfg.get_value(SAVE_SECTION, "tutorial_medal_earned", false))
 	medals_changed.emit(medals)
 
 
@@ -321,6 +327,15 @@ func add_medals(count: int = 1) -> void:
 	save_game()
 
 
+func award_tutorial_medal() -> void:
+	"""One medal for finishing the tutorial - once per save, so replaying it
+	(from the Test menu too) doesn't give more."""
+	if tutorial_medal_earned:
+		return
+	tutorial_medal_earned = true
+	add_medals(1)
+
+
 func get_upgrade_level(id: String) -> int:
 	return int(upgrade_levels.get(id, 0))
 
@@ -349,28 +364,16 @@ func complete_requirement(id: String) -> void:
 	save_game()
 
 
-# TEMPORARY (2026-12-10, for testing): upgrades New Game starts with already
-# bought - Onsite Repairs maxed (10/10, not the Upgraded step) and
-# Mechanical Rebirth (step 1). Empty this to go back to starting with none.
-const TEMP_NEW_GAME_UPGRADES := {
-	"level_heal": 10,
-	"extra_life_1": 1,
-}
-
-
 func new_game() -> void:
 	"""Title screen New Game: forget all saved progress and start a fresh run
 	(which opens on the tutorial's dialogue, where the player can choose to
-	play it or skip it)."""
+	play it or skip it). No medals and no permanent upgrades."""
 	tutorial_seen = false
 	medal_hint_seen = false
 	abilities_hint_seen = false
 	medals = 0
+	tutorial_medal_earned = false
 	upgrade_levels = {}
-	# TEMPORARY (2026-12-10, for testing): New Game starts with these
-	# permanent upgrades already bought. Set to {} (or delete) to undo.
-	for id in TEMP_NEW_GAME_UPGRADES:
-		upgrade_levels[id] = TEMP_NEW_GAME_UPGRADES[id]
 	completed_requirements = []
 	lifetime_stats = {}
 	medals_changed.emit(medals)

@@ -5,8 +5,10 @@
 # here -> overworld); New Game skips it and goes straight to the run.
 #
 # One page per chain of upgrades (upgrades.gd - "PAGES AND STEPS"). A page
-# shows its current step: usually one upgrade, but page 9 (Fusion Powers)
-# shows all three, each with its own Buy button.
+# shows its current step: usually one upgrade, but some show two or three
+# (page 10, Fusion Powers), each with its own Buy button. Locked upgrades
+# (Upgrades.is_locked() - everything until Phase Absorption is bought) show a
+# lock and what to buy first, nothing about the upgrade itself.
 #
 #   PERMANENT UPGRADES               (o) 7     <- medals you have
 #   <      1 / 9  -  Step 1 of 2      >
@@ -141,8 +143,13 @@ func _refresh() -> void:
 	var steps: Array = Upgrades.page_steps(page)
 	var step: int = Upgrades.current_step(page)
 	_medal_count.text = str(GameProgress.medals)
+	_shown = Upgrades.current_entries(page)
+	var locked := true   # nothing on the page can be seen yet
+	for u in _shown:
+		if not Upgrades.is_locked(u):
+			locked = false
 	var step_text := ""
-	if steps.size() > 1:
+	if steps.size() > 1 and not locked:
 		step_text = "  -  Step %d of %d" % [steps.find(step) + 1, steps.size()]
 	_page_label.text = "<   %d / %d%s   >" % [_page_index + 1, pages.size(), step_text]
 
@@ -150,15 +157,10 @@ func _refresh() -> void:
 		_page_box.remove_child(c)
 		c.queue_free()
 	_buy_buttons.clear()
-	_shown = Upgrades.current_entries(page)
+	if locked:
+		_add_lock(Upgrades.unmet_after(_shown[0]))
+		return
 	var compact := _shown.size() > 1
-	if compact:
-		# Shared lock note once, instead of under every upgrade.
-		var after: Array = Upgrades.unmet_after(_shown[0])
-		if not after.is_empty() and not Upgrades.is_maxed(_shown[0].id):
-			var locked := _label(8, BAD_COLOR, true)
-			locked.text = "Unlocks after: " + ", ".join(after)
-			_page_box.add_child(locked)
 	for i in _shown.size():
 		if i > 0:
 			var sep := HSeparator.new()
@@ -170,11 +172,46 @@ func _refresh() -> void:
 	if next_index < steps.size():
 		var names: Array = []
 		for u in Upgrades.ALL:
-			if int(u.page) == page and int(u.step) == int(steps[next_index]):
+			if int(u.page) == page and int(u.step) == int(steps[next_index]) and not Upgrades.is_locked(u):
 				names.append(String(u.name))
-		var then := _label(8, DIM_COLOR, true)
-		then.text = "Then: " + ", ".join(names)
-		_page_box.add_child(then)
+		if not names.is_empty():
+			var then := _label(8, DIM_COLOR, true)
+			then.text = "Then: " + ", ".join(names)
+			_page_box.add_child(then)
+
+
+func _add_lock(after: Array) -> void:
+	"""A locked page: a lock and what to buy first, and nothing else."""
+	var top := Control.new()
+	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_page_box.add_child(top)
+	var lock := Control.new()
+	lock.custom_minimum_size = Vector2(0, 56)
+	lock.draw.connect(_draw_lock.bind(lock))
+	_page_box.add_child(lock)
+	var title := _label(12, SILVER)
+	title.text = "LOCKED"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_page_box.add_child(title)
+	var hint := _label(8, DIM_COLOR, true)
+	hint.text = "Buy first: " + ", ".join(after)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_page_box.add_child(hint)
+	var bottom := Control.new()
+	bottom.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_page_box.add_child(bottom)
+
+
+func _draw_lock(ci: Control) -> void:
+	var c := Vector2(ci.size.x * 0.5, 0.0)
+	# Shackle, then the body over its ends, then the keyhole.
+	ci.draw_arc(c + Vector2(0, 18), 11.0, PI, TAU, 24, SILVER_DARK, 5.0, true)
+	ci.draw_line(c + Vector2(-11, 17.5), c + Vector2(-11, 28), SILVER_DARK, 5.0)
+	ci.draw_line(c + Vector2(11, 17.5), c + Vector2(11, 28), SILVER_DARK, 5.0)
+	ci.draw_rect(Rect2(c + Vector2(-18, 26), Vector2(36, 28)), SILVER, true)
+	ci.draw_rect(Rect2(c + Vector2(-18, 26), Vector2(36, 28)), SILVER_DARK, false, 1.5)
+	ci.draw_circle(c + Vector2(0, 37), 4.0, BOX_COLOR)
+	ci.draw_rect(Rect2(c + Vector2(-1.75, 38), Vector2(3.5, 9)), BOX_COLOR, true)
 
 
 func _add_upgrade(u: Dictionary, index: int, compact: bool) -> void:
@@ -215,12 +252,6 @@ func _add_upgrade(u: Dictionary, index: int, compact: bool) -> void:
 		_page_box.add_child(next)
 
 	if level < max_level:
-		# Other upgrades that have to be maxed first (Fusion Powers).
-		var after: Array = Upgrades.unmet_after(u)
-		if not after.is_empty() and not compact:
-			var locked := _label(8, BAD_COLOR, true)
-			locked.text = "Unlocks after: " + ", ".join(after)
-			_page_box.add_child(locked)
 		# Things to have done (shown with progress; green once done).
 		for req in Upgrades.requirements_for(u, level + 1):
 			var line := _label(8, GOOD_COLOR if Upgrades.requirement_met(req) else BAD_COLOR, true)

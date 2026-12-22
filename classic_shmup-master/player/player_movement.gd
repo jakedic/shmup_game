@@ -334,22 +334,65 @@ static func _check_landing(player: Player) -> void:
 				continue
 			PlayerHealth.handle_enemy_collision(player, area)
 
+## A green-bordered enemy's shockwave (BaseEnemy.jump_kill): its size, as a
+## fraction of a bubble pop's (Bubble.POP_EXPLOSION_RADIUS).
+const JUMP_KILL_SHOCKWAVE_FRACTION := 0.9
+## How close (px, middle of the ship to the enemy's edge) counts as landing on
+## it - about the size of the ship.
+const JUMP_KILL_REACH := 14.0
+
+static func _kill_jumped_on_enemy(player: Player):
+	"""Kill the closest green-bordered enemy the ship just landed on. Returns
+	where it was (Vector2), or null if there wasn't one. Any others nearby are
+	set off by the shockwave."""
+	var ship_center: Vector2 = player.get_node("CollisionShape2D").global_position
+	var closest = null
+	for enemy in BlastReach.enemies_in_blast(ship_center, JUMP_KILL_REACH, player.get_tree()):
+		if enemy is BaseEnemy and enemy.jump_kill and enemy.is_alive:
+			if closest == null or ship_center.distance_to(enemy.global_position) < ship_center.distance_to(closest.global_position):
+				closest = enemy
+	if closest == null:
+		return null
+	var at: Vector2 = closest.global_position
+	closest.die_from_jump()
+	return at
+
+static func _make_green(wave: LandingShockwave) -> void:
+	wave.max_radius = maxf(wave.max_radius, Bubble.POP_EXPLOSION_RADIUS * JUMP_KILL_SHOCKWAVE_FRACTION)
+	wave.ring_color = BaseEnemy.JUMP_KILL_COLOR
+
+static func spawn_green_shockwave(parent: Node, at: Vector2) -> void:
+	"""The big green shockwave a green-bordered enemy sets off when a jump's
+	shockwave reaches it (see BaseEnemy.take_damage())."""
+	var wave := LandingShockwave.new()
+	wave.damage = PlayerPowerUps.whole_damage("jump_landing", float(Stats.get_stat("player", "jump_damage")))
+	_make_green(wave)
+	parent.add_child(wave)
+	wave.global_position = at
+
 static func _spawn_landing_shockwave(player: Player) -> void:
 	"""Expanding ring at the landing spot that damages nearby enemies
 	(see player/landing_shockwave.gd for damage/radius/timing)."""
 	var parent = player.get_parent()
 	if parent == null:
 		return
+	# Landing right on a green-bordered enemy kills it, and turns this into a
+	# bigger green shockwave coming from it.
+	var center: Vector2 = player.global_position
+	var green_at = _kill_jumped_on_enemy(player)   # Vector2, or null if none
 	var wave := LandingShockwave.new()
 	# Damage / size come from Stats (gray Power Landing / Wide Impact
 	# power-ups). Fractional damage is averaged over jumps - see
 	# PlayerPowerUps.whole_damage().
 	wave.damage = PlayerPowerUps.whole_damage("jump_landing", float(Stats.get_stat("player", "jump_damage")))
 	wave.max_radius = float(Stats.get_stat("player", "jump_shockwave_radius"))
+	if green_at != null:
+		center = green_at
+		_make_green(wave)
 	# Dispersal Dive (white): seed what the shockwave reaches, before it hits.
 	PlayerSeedPowers.seed_with_landing_shockwave(player, wave.max_radius)
 	parent.add_child(wave)
-	wave.global_position = player.global_position
+	wave.global_position = center
 	for area in player.get_overlapping_areas():
 		wave.hit(area)
 

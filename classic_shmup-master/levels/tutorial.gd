@@ -1109,6 +1109,13 @@ func has_missions() -> bool:
 	return false
 
 
+## This tutorial teaches absorbing and the bubble abilities, so they work here
+## even before the permanent upgrades are bought (Upgrades.ability_unlocked()).
+## level_0.gd returns false.
+func all_abilities_unlocked() -> bool:
+	return true
+
+
 ## True only for the tutorial itself: running out of health refills it
 ## instead of a game over. level_0.gd and a_test.gd return false.
 func _prevents_death() -> bool:

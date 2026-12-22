@@ -1,6 +1,7 @@
 # player_base.gd
 extends Area2D
 class_name Player
+const GameOptions := preload("res://game_options.gd")   # Options switches (Keep transformations)
 const POLLEN_TRAIL := preload("res://player/player_pollen_trail.gd")   # Pollen Trail power-up
 const STINGER := preload("res://player/player_stinger.gd")   # Stinger power-up
 const POLLEN_HAVEN := preload("res://player/player_pollen_haven.gd")   # Pollen Haven power-up
@@ -687,6 +688,7 @@ func set_shield(value: int):
 	if shield <= 0 and is_alive:
 		if prevent_death:
 			death_prevented.emit()
+			_end_kept_form.call_deferred()
 		elif GameProgress.use_extra_life():
 			# Mechanical Rebirth (permanent upgrade): back to full health
 			# instead of dying. (A direct write is fine here - we're inside
@@ -699,10 +701,19 @@ func set_shield(value: int):
 
 
 func _on_extra_life_used() -> void:
+	_end_kept_form()
 	var level = GameShell.current_scene()
 	if level and level.has_method("say"):
 		var left: int = GameProgress.extra_lives_left()
 		level.say("Remarkable Revival! Back to full health.%s" % ("" if left <= 0 else " (%d extra life left)" % left))
+
+## Options "Keep transformations": losing a life ends the form you were
+## keeping (it goes away - no bubble). Called after health hits 0 and an extra
+## life (or the tutorial) catches it.
+func _end_kept_form() -> void:
+	if GameOptions.is_on(GameOptions.KEEP_TRANSFORMATIONS) and current_form != 'default':
+		PlayerAbsorption.revert_absorption(self)
+
 
 func take_damage(damage_amount: int = 1, from: Node = null):
 	"""Take damage from enemies or hazards (`from` = the enemy or its shot -

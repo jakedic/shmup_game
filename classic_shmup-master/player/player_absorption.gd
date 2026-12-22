@@ -3,6 +3,7 @@ class_name PlayerAbsorption
 
 const PlayerHiveShot := preload("res://player/player_hive_shot.gd")
 const PlayerFlowerShot := preload("res://player/player_flower_shot.gd")
+const Upgrades := preload("res://upgrades.gd")   # absorbing is a permanent upgrade (Phase Absorption)
 
 ## Handles the absorb projectile, reverting out of an absorbed form, the
 ## bubble shot (fired instead of absorbing while already transformed), and
@@ -19,12 +20,15 @@ static func is_absorb_ready(player: Player) -> bool:
 	and the "hit the button" prompt in the side HUD (game_shell.gd)."""
 	return is_instance_valid(player) and player.is_alive and player.absorb_enabled and player.can_absorb \
 		and not player.currently_absorbing and player.current_form == 'default' \
-		and player.score_multiplier >= ABSORB_REQUIRED_MULTIPLIER
+		and player.score_multiplier >= ABSORB_REQUIRED_MULTIPLIER \
+		and Upgrades.ability_unlocked(Upgrades.ABSORB)
 
 static func handle_absorb_input(player: Player) -> void:
 	"""Process absorption input"""
-	# Absorbing is only allowed at ABSORB_REQUIRED_MULTIPLIER (max, 4x).
-	if Input.is_action_pressed("absorb") and player.can_absorb and player.current_form == 'default' and player.score_multiplier >= ABSORB_REQUIRED_MULTIPLIER:
+	# Absorbing is only allowed at ABSORB_REQUIRED_MULTIPLIER (max, 4x),
+	# and only once Phase Absorption is bought.
+	if Input.is_action_pressed("absorb") and player.can_absorb and player.current_form == 'default' and player.score_multiplier >= ABSORB_REQUIRED_MULTIPLIER \
+			and Upgrades.ability_unlocked(Upgrades.ABSORB):
 		absorb(player)
 	if Input.is_action_pressed("absorb") and player.can_absorb and player.current_form != 'default':
 		shoot_bubble(player)

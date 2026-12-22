@@ -20,6 +20,8 @@
 #   min_health - COMPLETE_HEALTH only: health fraction you must finish above
 extends RefCounted
 
+const Upgrades := preload("res://upgrades.gd")
+
 # Mission kinds BaseLevel reports progress on.
 const COMPLETE_LEVEL := "complete_level"        # the level is cleared
 const COMPLETE_HEALTH := "complete_health"      # cleared with more than min_health of max health
@@ -31,6 +33,18 @@ const BUBBLE_POP_KILLS := "bubble_pop_kills"    # an enemy dies from a bubble po
 const JUMP_KILLS := "jump_kills"                # an enemy dies from a jump's landing shockwave
 const BUBBLE_BOUNCES := "bubble_bounces"        # a bubble bounces off the ship
 const TRANSFORMED_KILLS := "transformed_kills"  # an enemy dies (from anything) while the ship is transformed
+
+# Missions that can't be done without a permanent upgrade (upgrades.gd) - they
+# don't come up until the player has all of the ones listed. (Power-ups come
+# from combining bubbles, so they need absorbing too.)
+const NEEDS := {
+	COLLECT_POWERUPS: [Upgrades.ABSORB],
+	TRANSFORMED_KILLS: [Upgrades.ABSORB],
+	BUBBLE_BOUNCES: [Upgrades.ABSORB],
+	CHARGED_HITS: [Upgrades.ABSORB, Upgrades.BUBBLE_CHARGE],
+	CHARGED_KILLS: [Upgrades.ABSORB, Upgrades.BUBBLE_CHARGE],
+	BUBBLE_POP_KILLS: [Upgrades.ABSORB, Upgrades.BUBBLE_POP],
+}
 
 const POOL := [
 	# Difficulty 1
@@ -71,14 +85,22 @@ const CHARGED_SOURCES := ["bubble_charged", "bubble_shot_charged"]
 const JUMP_SOURCES := ["jump_landing"]
 
 
+static func is_possible(mission: Dictionary) -> bool:
+	"""False while the player is missing an ability this mission needs."""
+	for ability in NEEDS.get(mission.id, []):
+		if not Upgrades.ability_unlocked(ability):
+			return false
+	return true
+
+
 static func pick_for_level() -> Array:
-	"""One random mission of each difficulty (1, 2, 3, in that order), as
+	"""One random (possible) mission of each difficulty (1, 2, 3, in that order), as
 	fresh copies with progress 0 and not done."""
 	var out: Array = []
 	for difficulty in [1, 2, 3]:
 		var options: Array = []
 		for m in POOL:
-			if int(m.difficulty) == difficulty:
+			if int(m.difficulty) == difficulty and is_possible(m):
 				options.append(m)
 		if options.is_empty():
 			continue

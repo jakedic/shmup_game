@@ -971,6 +971,8 @@ static func get_random_gray_powerup(exclude_ids: Array = []) -> Dictionary:
 	for powerup: Dictionary in GRAY_POWERUPS:
 		if powerup.get("id", "") in exclude_ids:
 			continue   # already on another card
+		if is_locked(powerup.get("id", "")):
+			continue
 		if Stats.get_run_powerup_level(powerup.get("id", "")) < get_max_level(powerup):
 			pool.append(powerup)
 	if pool.is_empty():
@@ -1117,9 +1119,34 @@ static func get_shop_price(powerup_id: String) -> int:
 	return int(SHOP_PRICES.get(powerup_id, DEFAULT_SHOP_PRICE))
 
 
+# Power-ups that only do something for an ability the player has to buy
+# (upgrades.gd ABSORB / BUBBLE_CHARGE / BUBBLE_POP). They don't come up until
+# it's bought, on top of any lock above.
+const Upgrades := preload("res://upgrades.gd")
+const ABILITY_LOCKS := {
+	# Need bubbles
+	"yellow_bubble_guard": Upgrades.ABSORB,
+	"hive_adhesive_bubble": Upgrades.ABSORB,
+	"hive_power_comb": Upgrades.ABSORB,
+	"white_bubble_bloom": Upgrades.ABSORB,
+	# Need charged bubbles
+	"gray_bubble_charge_damage": Upgrades.BUBBLE_CHARGE,
+	"gray_bubble_charges": Upgrades.BUBBLE_CHARGE,
+	"yellow_pollen_wake": Upgrades.BUBBLE_CHARGE,
+	"white_seed_carrier": Upgrades.BUBBLE_CHARGE,
+	# Need jumping on a bubble to pop it
+	"gray_bubble_jump_pop": Upgrades.BUBBLE_POP,
+	"yellow_pollen_pop": Upgrades.BUBBLE_POP,
+	"hive_structural_burst": Upgrades.BUBBLE_POP,
+	"white_germination_blast": Upgrades.BUBBLE_POP,
+}
+
+
 static func is_locked(powerup_id: String) -> bool:
 	"""True if a permanent upgrade still has to be bought before this
 	power-up can come up at random. Nothing is locked in Test-menu launches."""
+	if ABILITY_LOCKS.has(powerup_id) and not Upgrades.ability_unlocked(ABILITY_LOCKS[powerup_id]):
+		return true
 	var upgrade_id: String = UPGRADE_LOCKS.get(powerup_id, "")
 	if upgrade_id == "":
 		return false
