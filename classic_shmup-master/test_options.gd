@@ -2,16 +2,17 @@
 #
 # Switches for trying out gameplay variations (scripts that use these load
 # this file with `const TestOptions := preload("res://test_options.gd")`), toggled from the Test menu
-# (levels/test_menu.gd). Gameplay code checks them with e.g.
+# (levels/test_menu.gd) or page 2 of the main menu's Options (levels/options_menu.gd).
+# Both show the same switches. Gameplay code checks them with e.g.
 #     if TestOptions.is_on(TestOptions.BUBBLE_SHOT_EXPLODES): ...
 #
 # The defaults are the game's normal behavior, so the game plays exactly as
-# before unless something is changed in the Test menu. Changes stick for the
-# rest of the session (until the game is closed), including after leaving
-# the test level.
+# before unless something is changed. Changes are saved (SAVE_PATH), so they
+# stay after the game is closed. Only the ones that differ from the defaults
+# are saved - changing a default here reaches everyone who hasn't touched it.
 #
 # To add a switch: add an id const, a default in `values`, and a row in
-# MENU_ROWS - the Test menu builds its checkboxes from MENU_ROWS.
+# MENU_ROWS - both menus build their rows from MENU_ROWS.
 extends RefCounted
 
 # --- Bubble: shooting it ---
@@ -46,7 +47,7 @@ static var launched_from_test_menu := false
 # jump = pops + explodes (no longer regains its power); bounces off enemies;
 # speed 6. (2026-12-09: bounces off the bottom + pops after 10 bounces on.)
 # (2026-12-17: those two back off; bottom bounce costs 2 charges on instead.)
-static var values := {
+const DEFAULTS := {
 	BUBBLE_SHOT_EXPLODES: false,
 	BUBBLE_SHOT_CHARGES: true,
 	BUBBLE_SHOT_BOUNCES: false,
@@ -64,6 +65,12 @@ static var values := {
 	ABSORB_ASTROIDS: false,
 	BUBBLE_SPEED: 4,
 }
+
+const SAVE_PATH := "user://test_options.cfg"
+const SAVE_SECTION := "test_options"
+
+static var values := DEFAULTS.duplicate()
+static var _loaded := false
 
 # Test menu layout: a "header" row starts a group, a "slider" row is a number
 # changed with Left/Right (min..max), every other row is a checkbox for one
@@ -93,24 +100,52 @@ const MENU_ROWS := [
 
 
 static func is_on(id: String) -> bool:
+	_ensure_loaded()
 	return bool(values.get(id, false))
 
 
 static func set_on(id: String, on: bool) -> void:
+	_ensure_loaded()
 	values[id] = on
+	save()
 
 
 static func toggle(id: String) -> void:
-	values[id] = not is_on(id)
+	set_on(id, not is_on(id))
 
 
 ## Slider value (e.g. BUBBLE_SPEED).
 static func get_value(id: String) -> int:
+	_ensure_loaded()
 	return int(values.get(id, 0))
 
 
 static func set_value(id: String, value: int) -> void:
+	_ensure_loaded()
 	values[id] = value
+	save()
+
+
+static func _ensure_loaded() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		return
+	for id in DEFAULTS:
+		var saved = cfg.get_value(SAVE_SECTION, id, DEFAULTS[id])
+		values[id] = int(saved) if typeof(DEFAULTS[id]) == TYPE_INT else bool(saved)
+
+
+static func save() -> void:
+	var cfg := ConfigFile.new()
+	for id in DEFAULTS:
+		if values[id] != DEFAULTS[id]:
+			cfg.set_value(SAVE_SECTION, id, values[id])
+	var err := cfg.save(SAVE_PATH)
+	if err != OK:
+		push_warning("Couldn't save the test options to %s (error %d)" % [SAVE_PATH, err])
 
 
 ## BUBBLE_SPEED as a multiplier on the bubble's normal speed: 5 -> 1.0,

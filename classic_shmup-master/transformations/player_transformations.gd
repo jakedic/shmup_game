@@ -26,7 +26,8 @@ static func on_transformation_timer_timeout(player: Player) -> void:
 	button early, which still works), then the ship goes back to normal.
 	The score multiplier is handled as a form running out, not a shot-out."""
 	if player.current_form != 'default':
-		PlayerAbsorption.shoot_bubble(player, true)
+		if PlayerAbsorption.can_make_bubbles(player):   # without bubbles it just ends
+			PlayerAbsorption.shoot_bubble(player, true)
 		PlayerAbsorption.revert_absorption(player)
 
 static func get_transformation_function_name(enemy_type: String) -> String:

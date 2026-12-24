@@ -8,7 +8,7 @@
 #
 # Map (rows top to bottom, node ids in brackets):
 #
-#                    [0] tutorial / level_0
+#                    [0] a tutorial / level_0
 #     [1] level_0     [2] shop      [3] level_0
 #     [4] dylan       [5] shop      [6] dylan
 #                    [7] dylan  <- beat this to win the run
@@ -23,6 +23,7 @@ extends Node
 
 const TestOptions := preload("res://test_options.gd")
 const Upgrades := preload("res://upgrades.gd")
+const GameOptions := preload("res://game_options.gd")
 
 const START_ID := 0
 const END_ID := 7
@@ -52,12 +53,16 @@ const NODE_SCENES := {
 const SHOP_NODES := [2, 5]
 const SHOP_SCENE := "res://levels/shop.tscn"
 
-# The first node of every run plays the Tutorial (its opening dialogue lets
-# the player choose to play it or skip to level_0)...
-const FIRST_LEVEL_SCENE := "res://levels/tutorial.tscn"
-# ...unless the save says the player has already finished the tutorial or
-# chose to skip it - then the first node goes straight to level_0 (see
-# get_level_scene()).
+# The first node of a run (get_level_scene()):
+#   - a new game: tutorial 2.1, until it's been beaten
+#   - an ability from upgrades.gd bought, but its tutorial not beaten yet: that tutorial
+#   - otherwise: level_0
+const FIRST_LEVEL_SCENE := "res://levels/tutorial_ver2.1.tscn"
+const ABILITY_TUTORIALS := {
+	Upgrades.ABSORB: "res://levels/tutorial_ver2.2.tscn",
+	Upgrades.BUBBLES: "res://levels/tutorial_ver2.3.tscn",
+	Upgrades.BUBBLE_POWERS: "res://levels/tutorial_ver2.4.tscn",
+}
 const FIRST_LEVEL_AFTER_TUTORIAL := "res://levels/level_0.tscn"
 
 # ===== SAVE GAME =====
@@ -70,10 +75,16 @@ const SAVE_PATH := "user://save_game.cfg"
 const SAVE_SECTION := "progress"
 
 var tutorial_seen: bool = false
+# Abilities (upgrades.gd ids) whose tutorial has been beaten - see ABILITY_TUTORIALS.
+# The next ability can only be bought after that. New Game resets it.
+var ability_tutorials_done: Array = []
+# The Abilities menu's box about modifier slots has been shown (the first time it's opened
+# with the Modifications upgrade). New Game resets it.
+var modifier_hint_seen: bool = false
 # The "complete challenges to earn medals" message has been shown (the first
 # level with missions - see BaseLevel._show_medal_hint_once()). New Game resets it.
 var medal_hint_seen: bool = false
-# The Abilities menu's three explainer boxes have been shown (the first time
+# The Abilities menu's first two explainer boxes have been shown (the first time
 # it opens - see active_abilities_menu.gd). New Game resets it.
 var abilities_hint_seen: bool = false
 # Save-file key for it. Renamed once (2026-12-21) so the boxes show again for
@@ -82,13 +93,15 @@ const ABILITIES_HINT_KEY := "abilities_hint_seen_v2"
 # The medal for finishing the tutorial has been earned (award_tutorial_medal()).
 # New Game resets it.
 var tutorial_medal_earned: bool = false
+# Same for the abilities' tutorials (ABILITY_TUTORIALS): the ones whose medal has been earned.
+var ability_medals_earned: Array = []
 # Medals from completing level missions (levels/missions.gd). Kept across
 # runs; only New Game resets them.
 var medals: int = 0
 # Permanent upgrades bought with medals (upgrades.gd): upgrade id -> level.
 var upgrade_levels: Dictionary = {}
 # Extra requirements upgrades can ask for on top of medals (e.g. secondary
-# missions - see upgrades.gd). Ids of the ones completed. None exist yet.
+# missions - see upgrades.gd). Ids of the ones completed, e.g. Upgrades.FULL_BOXES.
 var completed_requirements: Array = []
 # Lifetime counts the permanent upgrades' requirements check (stat name ->
 # count, e.g. "kills_yellow" -> 37). Every name is listed at the top of
@@ -148,6 +161,7 @@ func _ready() -> void:
 func _connect_stat_signals() -> void:
 	Stats.powerup_collected.connect(_on_powerup_collected)
 	Stats.powerup_levels_changed.connect(_check_powerup_levels)
+	Stats.powerup_levels_changed.connect(_check_full_boxes)
 
 
 func _notification(what: int) -> void:
@@ -215,6 +229,21 @@ func _check_powerup_levels() -> void:
 			add_stat("powerups_lv3")
 
 
+func _check_full_boxes() -> void:
+	"""The Modifications upgrade's requirement: every ability box (at least 5)
+	filled at once during a run."""
+	if not run_active or TestOptions.launched_from_test_menu or is_requirement_complete(Upgrades.FULL_BOXES):
+		return
+	if not GameOptions.is_on(GameOptions.ACTIVE_LIMIT) or not Upgrades.ability_unlocked(Upgrades.BUBBLE_POWERS):
+		return
+	var filled := 0
+	for id in Stats.active_slots:
+		if id != null and String(id) != "":
+			filled += 1
+	if filled >= 5:
+		complete_requirement(Upgrades.FULL_BOXES)
+
+
 func use_extra_life() -> bool:
 	"""Mechanical Rebirth: the ship just hit 0 health. True (and one life
 	used) if there's an extra life left this run."""
@@ -253,10 +282,13 @@ func has_save() -> bool:
 func save_game() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value(SAVE_SECTION, "tutorial_seen", tutorial_seen)
+	cfg.set_value(SAVE_SECTION, "ability_tutorials_done", ability_tutorials_done)
+	cfg.set_value(SAVE_SECTION, "modifier_hint_seen", modifier_hint_seen)
 	cfg.set_value(SAVE_SECTION, "medal_hint_seen", medal_hint_seen)
 	cfg.set_value(SAVE_SECTION, ABILITIES_HINT_KEY, abilities_hint_seen)
 	cfg.set_value(SAVE_SECTION, "medals", medals)
 	cfg.set_value(SAVE_SECTION, "tutorial_medal_earned", tutorial_medal_earned)
+	cfg.set_value(SAVE_SECTION, "ability_medals_earned", ability_medals_earned)
 	cfg.set_value(SAVE_SECTION, "upgrades", upgrade_levels)
 	cfg.set_value(SAVE_SECTION, "requirements_done", completed_requirements)
 	cfg.set_value(SAVE_SECTION, "stats", lifetime_stats)
@@ -268,10 +300,13 @@ func save_game() -> void:
 
 func load_game() -> void:
 	tutorial_seen = false
+	ability_tutorials_done = []
+	modifier_hint_seen = false
 	medal_hint_seen = false
 	abilities_hint_seen = false
 	medals = 0
 	tutorial_medal_earned = false
+	ability_medals_earned = []
 	upgrade_levels = {}
 	completed_requirements = []
 	lifetime_stats = {}
@@ -285,7 +320,24 @@ func load_game() -> void:
 		abilities_hint_seen = bool(cfg.get_value(SAVE_SECTION, ABILITIES_HINT_KEY, false))
 		medals = int(cfg.get_value(SAVE_SECTION, "medals", 0))
 		tutorial_medal_earned = bool(cfg.get_value(SAVE_SECTION, "tutorial_medal_earned", false))
+		ability_medals_earned = cfg.get_value(SAVE_SECTION, "ability_medals_earned", [])
+		ability_tutorials_done = cfg.get_value(SAVE_SECTION, "ability_tutorials_done", [])
+		modifier_hint_seen = bool(cfg.get_value(SAVE_SECTION, "modifier_hint_seen", false))
+		_convert_old_bubble_upgrades()
 	medals_changed.emit(medals)
+
+
+func _convert_old_bubble_upgrades() -> void:
+	"""Saves from before 2026-12-24 had charging and popping bubbles as two
+	upgrades. Owning either one now counts as having all the bubble abilities."""
+	var old := false
+	for id in ["ability_bubble_charge", "ability_bubble_pop"]:
+		old = upgrade_levels.erase(id) or old
+	if old:
+		for id in Upgrades.ABILITY_CHAIN:
+			upgrade_levels[id] = 1
+			if not ability_tutorials_done.has(id):
+				ability_tutorials_done.append(id)
 
 
 func mark_tutorial_seen() -> void:
@@ -318,6 +370,18 @@ func mark_abilities_hint_seen() -> void:
 	save_game()
 
 
+func mark_modifier_hint_seen() -> void:
+	"""Same, for the box about modifier slots."""
+	if modifier_hint_seen:
+		return
+	modifier_hint_seen = true
+	save_game()
+
+
+func is_ability_tutorial_done(ability: String) -> bool:
+	return ability_tutorials_done.has(ability)
+
+
 func add_medals(count: int = 1) -> void:
 	"""A level mission was completed. Saved right away."""
 	if count <= 0:
@@ -327,12 +391,20 @@ func add_medals(count: int = 1) -> void:
 	save_game()
 
 
-func award_tutorial_medal() -> void:
-	"""One medal for finishing the tutorial - once per save, so replaying it
-	(from the Test menu too) doesn't give more."""
-	if tutorial_medal_earned:
+func award_tutorial_medal(ability: String = "") -> void:
+	"""One medal for finishing a tutorial level, once per save. `ability` = the one it
+	teaches ("" = the first level). Only in a run: playing it from the Test menu or the
+	main menu's Tutorial screen doesn't count."""
+	if not run_active or TestOptions.launched_from_test_menu:
 		return
-	tutorial_medal_earned = true
+	if ability == "":
+		if tutorial_medal_earned:
+			return
+		tutorial_medal_earned = true
+	else:
+		if ability_medals_earned.has(ability):
+			return
+		ability_medals_earned.append(ability)
 	add_medals(1)
 
 
@@ -366,13 +438,15 @@ func complete_requirement(id: String) -> void:
 
 func new_game() -> void:
 	"""Title screen New Game: forget all saved progress and start a fresh run
-	(which opens on the tutorial's dialogue, where the player can choose to
-	play it or skip it). No medals and no permanent upgrades."""
+	(which opens on tutorial 2.1). No medals and no permanent upgrades."""
 	tutorial_seen = false
+	ability_tutorials_done = []
+	modifier_hint_seen = false
 	medal_hint_seen = false
 	abilities_hint_seen = false
 	medals = 0
 	tutorial_medal_earned = false
+	ability_medals_earned = []
 	upgrade_levels = {}
 	completed_requirements = []
 	lifetime_stats = {}
@@ -388,13 +462,19 @@ func continue_game() -> void:
 	start_new_run()
 
 
+var _graph_has_shops := false   # what _neighbors was last built with
+
 func _build_graph() -> void:
 	"""Works out which nodes are next to each other. A node in a 3-wide row
 	sits in column 0, 1 or 2; a node alone in its row sits in the middle
 	column but touches every node in the rows above and below it. Two nodes
 	are neighbors when they're side by side in the same row, or in rows
 	next to each other and either straight above/below or diagonal (columns
-	at most 1 apart), or one of them is alone in its row."""
+	at most 1 apart), or one of them is alone in its row. While the shops are
+	closed they're left out, and the nodes on either side of one are next to
+	each other."""
+	_graph_has_shops = shops_open()
+	_neighbors.clear()
 	for node_id in all_nodes():
 		_neighbors[node_id] = []
 	for a in all_nodes():
@@ -407,7 +487,10 @@ func _are_adjacent(a: int, b: int) -> bool:
 	var row_a := get_layer_of(a)
 	var row_b := get_layer_of(b)
 	if row_a == row_b:
-		return absi(_column(a) - _column(b)) == 1
+		var apart := absi(_column(a) - _column(b))
+		if apart == 2:
+			return is_shop_node(LAYERS[row_a][1]) and not shops_open()   # closed shop in between
+		return apart == 1
 	if absi(row_a - row_b) != 1:
 		return false
 	if LAYERS[row_a].size() == 1 or LAYERS[row_b].size() == 1:
@@ -421,9 +504,12 @@ func _column(node_id: int) -> int:
 
 
 func all_nodes() -> Array:
+	"""Every node on the map (no shops while they're closed)."""
 	var out: Array = []
 	for row in LAYERS:
 		out.append_array(row)
+	if not shops_open():
+		out = out.filter(func(n): return not is_shop_node(n))
 	return out
 
 
@@ -478,13 +564,26 @@ func get_layer_of(node_id: int) -> int:
 
 
 func get_neighbors(node_id: int) -> Array:
+	if _graph_has_shops != shops_open():
+		_build_graph()   # Bubble Bank was just bought, or a new game started
 	return _neighbors.get(node_id, [])
 
 
 func get_level_scene(node_id: int) -> String:
 	if node_id == START_ID:
-		return FIRST_LEVEL_AFTER_TUTORIAL if tutorial_seen else FIRST_LEVEL_SCENE
+		if not tutorial_seen:
+			return FIRST_LEVEL_SCENE
+		for ability in ABILITY_TUTORIALS:
+			if Upgrades.owns(ability) and not is_ability_tutorial_done(ability):
+				return ABILITY_TUTORIALS[ability]
+		return FIRST_LEVEL_AFTER_TUTORIAL
 	return NODE_SCENES.get(node_id, DYLAN_SCENE)
+
+
+func shops_open() -> bool:
+	"""Shops are only on the map once Bubble Bank is bought - before that there are
+	no power-ups to buy."""
+	return Upgrades.owns(Upgrades.BUBBLES)
 
 
 func is_shop_node(node_id: int) -> bool:
@@ -544,12 +643,18 @@ func uses_wave_pool() -> bool:
 		and not is_shop_node(pending_node_id)
 
 
+var _start_scene := ""   # what this run's first node is playing
+
+
 func select_and_play(node_id: int) -> void:
 	pending_node_id = node_id
 	if is_shop_node(node_id):
 		GameShell.change_scene(SHOP_SCENE)
 	else:
-		GameShell.change_scene(get_level_scene(node_id))
+		var scene := get_level_scene(node_id)
+		if node_id == START_ID:
+			_start_scene = scene
+		GameShell.change_scene(scene)
 
 
 # ---------- Level/shop outcome hooks ----------
@@ -563,8 +668,15 @@ func on_level_won() -> void:
 	pending_node_id = -1
 	if not path_history.has(current_node_id):
 		path_history.append(current_node_id)
+	if current_node_id == START_ID:
+		# If it was an ability's tutorial, the next ability can be bought now.
+		for ability in ABILITY_TUTORIALS:
+			if ABILITY_TUTORIALS[ability] == _start_scene and not is_ability_tutorial_done(ability):
+				ability_tutorials_done.append(ability)
+				save_game()
 	if current_node_id == END_ID:
 		add_stat("runs_won")
+	_check_full_boxes()
 	if _stats_dirty:
 		save_game()
 	GameShell.change_scene("res://levels/overworld.tscn")

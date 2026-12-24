@@ -161,11 +161,11 @@ func _draw() -> void:
 			if other_id > node_id:
 				_draw_edge(node_id, other_id)
 
-	for layer in GameProgress.LAYERS:
-		for node_id in layer:
-			_draw_node(node_id)
+	for node_id in GameProgress.all_nodes():
+		_draw_node(node_id)
 
-	_draw_currency()
+	if GameProgress.shops_open():
+		_draw_currency()
 
 
 func _draw_currency() -> void:

@@ -160,7 +160,24 @@ const BUBBLE_COMBINE := {
 	"text": "Combine two bubbles to get a permanent buff.",
 }
 
-## Every card, in tutorial order - the Tutorial screen lists these.
+# Shown in place of BUBBLE_COMBINE while the option "Absorb bubble for power"
+# (GameOptions.BUBBLE_REABSORB) is on. No clip yet.
+const BUBBLE_ABSORB := {
+	"title": "Using Bubbles: Absorb",
+	"keys": [["K"]],
+	"text": "Get your multiplier back up to 4x, then press K to absorb your own bubble. It gives you a permanent buff.",
+}
+
+const GameOptions := preload("res://game_options.gd")
+
+
+## The card for getting a buff out of bubbles, whichever way the option is set.
+static func bubble_buff_card() -> Dictionary:
+	return BUBBLE_ABSORB if GameOptions.is_on(GameOptions.BUBBLE_REABSORB) else BUBBLE_COMBINE
+
+
+## Every card, in tutorial order - the Tutorial screen lists these, plus
+## bubble_buff_card() at the end.
 const ALL := [
 	MOVEMENT,
 	JUMP,
@@ -170,5 +187,4 @@ const ALL := [
 	BUBBLES,
 	BUBBLE_SHOOT,
 	BUBBLE_JUMP,
-	BUBBLE_COMBINE,
 ]

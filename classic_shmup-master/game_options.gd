@@ -7,10 +7,12 @@
 # and check e.g. `GameOptions.is_on(GameOptions.LAST_3_PER_LEVEL)` or
 # `GameOptions.max_active()`.
 #
-# The switches start OFF (except "Ability modifier boxes" and "Visual
-# jump indicator", on by default), so the game plays exactly as before until
-# "Limit active abilities" is turned on. Turning one off again puts everything back to the old behavior
-# (nothing is lost - benched abilities just count as active again).
+# Most switches start OFF (see `values` for the ones that don't). Turning "Limit
+# active abilities" off loses nothing - benched abilities just count as active
+# again - but the Modifications upgrade needs it on (it asks for filled boxes).
+#
+# The bubble box and the modifier boxes also need their permanent upgrades
+# (upgrades.gd BUBBLE_POWERS / MODIFICATIONS), whatever is set here.
 #
 # To add an option: add an id const, a default in `values`, and a row in
 # MENU_ROWS - the Options screen builds its list from MENU_ROWS. Rows are
@@ -25,6 +27,16 @@ extends RefCounted
 # a 4th new one drops the oldest. Level-ups of something you already have
 # don't count. See Stats.add_leveled_powerup().
 const LAST_3_PER_LEVEL := "last_3_per_level"
+# How bubbles give power-ups. On: with a bubble out, get back to 4x and absorb
+# the bubble with the absorb beam - one bubble, one power-up, and it uses up the
+# multiplier. Bubbles don't combine then. Off: the old way, two bubbles combine
+# into one. See Bubble.can_be_reabsorbed().
+const BUBBLE_REABSORB := "bubble_reabsorb"
+# Absorbing works all around the ship instead of straight ahead: at 4x a white
+# dotted circle shows the reach (player/absorb_range_circle.gd), and the tongue
+# goes to the closest enemy or bubble inside it. Pressing absorb with nothing
+# in the circle does nothing. See PlayerAbsorption.find_nearby_target().
+const NEARBY_ABSORB := "nearby_absorb"
 # Transformations (absorbed enemy forms) don't run out: the form's timer is
 # paused, so it lasts until the level ends or you lose a life (health hits 0 -
 # an extra life is used, or the tutorial catches it). You can still fire it
@@ -62,6 +74,8 @@ const ABILITY_MODIFIERS := "ability_modifiers"
 # from top to bottom = recharging. See player/jump_ready_outline.gd.
 const JUMP_INDICATOR := "jump_indicator"
 
+const Upgrades := preload("res://upgrades.gd")
+
 const LEVEL_KEEP_COUNT := 3
 const ACTIVE_COUNT_MAX := 12          # most ability boxes in all (extras are dropped)
 const BOXES_PER_TYPE_MAX := 4
@@ -88,14 +102,18 @@ const SAVE_SECTION := "gameplay"
 #    Any boxes and no typed ones.
 # 4: "Visual jump indicator" became on by default (2026-12-22) - switched on
 #    once for older saves.
-const SAVE_VERSION := 4
+# 5: "Limit active abilities" became on by default (2026-12-24), now that the
+#    ability boxes are part of the permanent upgrades - switched on once.
+const SAVE_VERSION := 5
 const VERSION_KEY := "_version"
 
 static var values := {
 	JUMP_INDICATOR: true,       # default on (2026-12-22)
+	BUBBLE_REABSORB: true,      # default on (2026-12-23)
+	NEARBY_ABSORB: false,
 	KEEP_TRANSFORMATIONS: false,
 	LAST_3_PER_LEVEL: false,
-	ACTIVE_LIMIT: false,
+	ACTIVE_LIMIT: true,         # default on (2026-12-24)
 	ABILITY_MODIFIERS: true,    # default on (2026-12-17)
 	BOXES_PRIMARY: BOXES_PER_TYPE_DEFAULT,
 	BOXES_SECONDARY: BOXES_PER_TYPE_DEFAULT,
@@ -109,6 +127,10 @@ static var _loaded := false
 const MENU_ROWS := [
 	{"id": JUMP_INDICATOR, "type": "toggle", "name": "Visual jump indicator",
 		"desc": "Green border around your ship when you can jump. After a jump it fills in gray, top to bottom, until it's ready."},
+	{"id": BUBBLE_REABSORB, "type": "toggle", "name": "Absorb bubble for power",
+		"desc": "Get to 4x and absorb your own bubble to get its power-up. Off: combine two bubbles instead."},
+	{"id": NEARBY_ABSORB, "type": "toggle", "name": "Absorb nearby",
+		"desc": "At 4x, absorb the closest enemy or bubble inside the dotted circle, in any direction."},
 	{"id": KEEP_TRANSFORMATIONS, "type": "toggle", "name": "Keep transformations",
 		"desc": "Transformations last until the level ends or you lose a life, instead of running out."},
 	{"id": LAST_3_PER_LEVEL, "type": "toggle", "name": "Keep last 3 per level",
@@ -170,9 +192,13 @@ static func slot_types() -> Array:
 	"bubble"...), or "" for an Any box that takes anything. BOXES_PRIMARY
 	primary boxes, then the secondary ones, and so on, then BOXES_ANY Any
 	boxes (at most ACTIVE_COUNT_MAX in all - extras past that are dropped;
-	all counts 0 -> one Any box)."""
+	all counts 0 -> one Any box). No bubble boxes until the bubble abilities are
+	bought (Upgrades.BUBBLE_POWERS)."""
 	var out: Array = []
+	var bubble_box: bool = Upgrades.ability_unlocked(Upgrades.BUBBLE_POWERS)
 	for t in BOX_TYPE_LIST:
+		if t[0] == "bubble" and not bubble_box:
+			continue
 		for i in clampi(get_int(t[1]), 0, BOXES_PER_TYPE_MAX):
 			out.append(t[0])
 	for i in clampi(get_int(BOXES_ANY), 0, ACTIVE_COUNT_MAX):
@@ -198,8 +224,9 @@ static func max_active() -> int:
 
 
 static func modifiers_on() -> bool:
-	"""Modifier boxes are only there when the ability limit is on too."""
-	return is_on(ACTIVE_LIMIT) and is_on(ABILITY_MODIFIERS)
+	"""Modifier boxes are only there when the ability limit is on too, and the
+	Modifications upgrade is bought."""
+	return is_on(ACTIVE_LIMIT) and is_on(ABILITY_MODIFIERS) and Upgrades.ability_unlocked(Upgrades.MODIFICATIONS)
 
 
 static func _ensure_loaded() -> void:
@@ -222,6 +249,8 @@ static func _ensure_loaded() -> void:
 		values[BOXES_ANY] = clampi(int(cfg.get_value(SAVE_SECTION, _OLD_ACTIVE_COUNT, 6)), 1, ACTIVE_COUNT_MAX)
 	if version < 4:
 		values[JUMP_INDICATOR] = true
+	if version < 5:
+		values[ACTIVE_LIMIT] = true
 	if version < SAVE_VERSION:
 		save()
 

@@ -55,8 +55,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_continue_button_pressed() -> void:
-	# Keeps saved progress: once the tutorial has been finished or skipped,
-	# runs start on level_0 (GameProgress.get_level_scene()).
+	# Keeps saved progress. Runs start on the tutorial for the newest ability
+	# bought, or on level_0 (GameProgress.get_level_scene()).
 	GameProgress.continue_game()
 	# Every Continue run opens on the permanent upgrades menu (spend medals),
 	# which then goes on to the overworld. New Game skips it.
@@ -64,8 +64,7 @@ func _on_continue_button_pressed() -> void:
 
 
 func _on_new_game_button_pressed() -> void:
-	# Wipes saved progress - the run opens on the tutorial's dialogue, where
-	# the player chooses to play it or skip to level_0.
+	# Wipes saved progress - the run opens on tutorial 2.1.
 	GameProgress.new_game()
 	GameShell.change_scene("res://levels/overworld.tscn")
 

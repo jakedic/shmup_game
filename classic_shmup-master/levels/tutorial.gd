@@ -275,6 +275,18 @@ func _end_wave_early(hold: float = EARLY_END_HOLD) -> void:
 	next_wave_after_last_spawn(0.0)
 
 
+## The medal for finishing a tutorial level (2.1 - 2.4), ticked off in the missions box, top
+## right. The box counts the one medal earned here, not the save's total. It's only added to
+## the save in a run, the first time (GameProgress.award_tutorial_medal()).
+## `ability` = the one the level teaches ("" = 2.1).
+func award_level_medal(text: String, ability: String = "") -> void:
+	GameProgress.award_tutorial_medal(ability)
+	GameShell.set_missions([{"text": text, "progress": 1, "goal": 1, "done": true}], 1)
+	GameShell.highlight_missions(4.0)
+
+
+const LEVEL_MEDAL_HOLD := 2.5   # seconds the medal shows before the level ends (2.2 - 2.4)
+
 ## Waits until no more than `fraction` of `nodes` are still alive and on the
 ## screen (destroyed or gone off the edge both count as gone).
 func _wait_until_mostly_gone(nodes: Array, fraction: float) -> void:
@@ -976,7 +988,8 @@ func _clear_jump_wave() -> void:
 			n.queue_free()
 
 
-# Wave 5c - bubble use #3: combine two.
+# Wave 5c - bubble use #3: get a permanent buff out of them (absorb one at 4x, or
+# combine two - GameOptions.BUBBLE_REABSORB).
 # Two bomb rings, left and right - the default layout minus the middle ring
 # (base_level.gd DEFAULT_BOMB_RINGS). No start delay since nothing has to get
 # out of the middle ring's way.
@@ -988,8 +1001,8 @@ const WAVE_5C_BOMB_RINGS := [
 func _wave_5c() -> void:
 	_set_abilities(true, true, true)
 	begin_challenge({
-		"title": "Using Bubbles: Combine",
-		"text": "Combine two bubbles to get a permanent buff.",
+		"title": TutorialCards.bubble_buff_card()["title"],
+		"text": TutorialCards.bubble_buff_card()["text"],
 		"challenge": "Destroy both bombs with Relentless Rounds without taking damage from a bomb",
 		"kind": CHALLENGE_BOMBS,
 		"target": WAVE_5C_BOMB_RINGS.size(),
@@ -1007,7 +1020,7 @@ func _wave_5c() -> void:
 			{"text": "Do you?"},
 		], RED_FROG)
 
-		await show_info(TutorialCards.BUBBLE_COMBINE)
+		await show_info(TutorialCards.bubble_buff_card())
 	show_challenge()   # instructions + challenge fade in now that the talking's done
 
 	# Resupply drops (RESUPPLY_DROP_*) all the way through - unlike 3b / 5a /

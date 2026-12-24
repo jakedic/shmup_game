@@ -1,6 +1,7 @@
 extends Control
 const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrows + J/Space/Enter
 const GameOptions := preload("res://game_options.gd")
+const Upgrades := preload("res://upgrades.gd")
 const ACTIVE_ABILITIES_MENU_SCRIPT := preload("res://active_abilities_menu.gd")
 
 ## Pause menu for the screens between levels - the overworld map
@@ -8,7 +9,8 @@ const ACTIVE_ABILITIES_MENU_SCRIPT := preload("res://active_abilities_menu.gd")
 ## of these as a child and open() it when "pause" (P) is pressed. Buttons:
 ##   CONTINUE   - close it
 ##   ABILITIES  - the Abilities menu (active_abilities_menu.gd); only with the
-##                Options switch "8 active abilities" on
+##                Options switch "Limit active abilities" on, and once
+##                power-ups can be kept (upgrades.gd BUBBLES)
 ##   QUIT       - back to the title screen (same as quitting from a level's
 ##                pause menu)
 ##
@@ -47,7 +49,7 @@ func open() -> void:
 
 func _labels() -> Array:
 	var out := ["CONTINUE"]
-	if GameOptions.is_on(GameOptions.ACTIVE_LIMIT):
+	if GameOptions.is_on(GameOptions.ACTIVE_LIMIT) and Upgrades.ability_unlocked(Upgrades.BUBBLES):
 		out.append("ABILITIES")
 	out.append("QUIT")
 	return out

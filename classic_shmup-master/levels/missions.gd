@@ -36,14 +36,14 @@ const TRANSFORMED_KILLS := "transformed_kills"  # an enemy dies (from anything) 
 
 # Missions that can't be done without a permanent upgrade (upgrades.gd) - they
 # don't come up until the player has all of the ones listed. (Power-ups come
-# from combining bubbles, so they need absorbing too.)
+# from bubbles.)
 const NEEDS := {
-	COLLECT_POWERUPS: [Upgrades.ABSORB],
+	COLLECT_POWERUPS: [Upgrades.BUBBLES],
 	TRANSFORMED_KILLS: [Upgrades.ABSORB],
-	BUBBLE_BOUNCES: [Upgrades.ABSORB],
-	CHARGED_HITS: [Upgrades.ABSORB, Upgrades.BUBBLE_CHARGE],
-	CHARGED_KILLS: [Upgrades.ABSORB, Upgrades.BUBBLE_CHARGE],
-	BUBBLE_POP_KILLS: [Upgrades.ABSORB, Upgrades.BUBBLE_POP],
+	BUBBLE_BOUNCES: [Upgrades.BUBBLES],
+	CHARGED_HITS: [Upgrades.BUBBLE_POWERS],
+	CHARGED_KILLS: [Upgrades.BUBBLE_POWERS],
+	BUBBLE_POP_KILLS: [Upgrades.BUBBLE_POWERS],
 }
 
 const POOL := [

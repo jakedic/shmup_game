@@ -13,15 +13,23 @@
 # only shows up (and can be bought) once every step-1 upgrade on that page is
 # maxed, and so on - e.g. page 2 is Onsite Repairs, then Upgraded Onsite
 # Repairs. Several upgrades can share a page AND a step (page 10's three
-# Fusion Powers, page 1's two bubble abilities) - they're shown together, each with its own Buy button.
+# Fusion Powers) - they're shown together, each with its own Buy button.
 #
-# LOCKED: nothing but Phase Absorption (ABSORB, page 1) can be seen or bought
+# LOCKED: nothing but Phase Absorption (ABSORB, page 1) can be bought
 # until Phase Absorption is bought. Upgrades with an "after" list stay locked
-# until those are maxed too. The menu shows a locked upgrade as just a lock - no
-# name, description, cost or requirements (is_locked()).
+# until those are maxed too. The menu shows a locked upgrade as just its name and
+# a lock - no description, cost or requirements (is_locked()).
 #
-# ABILITIES: Phase Absorption, Bubble Battery and Bubble Burst switch on things
-# the player can't do without them. Gameplay code asks ability_unlocked().
+# ABILITIES (page 1): switch on things the player can't do without them.
+# Gameplay code asks ability_unlocked(). The first three (ABILITY_CHAIN) open one
+# at a time, in different runs: each one stays locked until the player has beaten
+# the first level of a run with the one before it. That first level is the
+# tutorial for the new ability (GameProgress.ABILITY_TUTORIALS).
+#   Phase Absorption        absorbing, transformations
+#   Bubble Bank             bubbles, power-ups, keeping them between levels, the
+#                           ability boxes (menu and side bar), the full shop
+#   Bubble Battery & Burst  charging and popping bubbles, bubble power-ups, the bubble box
+#   Modifications           the modifier slot under each ability box
 #
 # Each upgrade:
 #   id           - saved key; also what the game reads (see the helpers below)
@@ -64,9 +72,15 @@ extends RefCounted
 const TestOptions := preload("res://test_options.gd")
 
 # Abilities the player starts without (see ability_unlocked()).
-const ABSORB := "ability_absorb"                 # the absorb beam (so also transformations, bubbles and combining them)
-const BUBBLE_CHARGE := "ability_bubble_charge"   # shots power up a bubble
-const BUBBLE_POP := "ability_bubble_pop"         # jumping on a bubble pops it
+const ABSORB := "ability_absorb"                 # the absorb beam and transformations
+const BUBBLES := "ability_bubbles"               # bubbles, power-ups and keeping them for the run
+const BUBBLE_POWERS := "ability_bubble_powers"   # charging / popping bubbles, bubble power-ups and their box
+const MODIFICATIONS := "ability_modifications"   # modifier slots
+# Bought one per run, in this order.
+const ABILITY_CHAIN := [ABSORB, BUBBLES, BUBBLE_POWERS]
+
+# Requirement id: all ability boxes filled in one run (GameProgress._check_full_boxes()).
+const FULL_BOXES := "full_ability_boxes"
 
 const LEVEL_HEAL := "level_heal"
 const LEVEL_HEAL_2 := "level_heal_2"
@@ -93,27 +107,34 @@ const FUSION_STICKY_ROOTS := "fusion_cross_sticky_seed"
 const BOGO_POGO_SPEND := 30000
 
 const ALL := [
-	# ----- Page 1: Abilities (absorbing first, then the two bubble ones) -----
+	# ----- Page 1: Abilities, one after another, one per run (ABILITY_CHAIN) -----
 	{
 		"id": ABSORB, "page": 1, "step": 1,
 		"name": "Phase Absorption",
-		"description": "At 4x multiplier, press K to fire an absorb beam. Hit an enemy ship with it to take on its form for a while, then press K again to shoot the form out as a bubble.",
+		"description": "At 4x multiplier, press K to absorb an enemy ship and take on its form for a while.",
 		"max_level": 1, "cost": 1,
 		"requirements": [],
 	},
 	{
-		"id": BUBBLE_CHARGE, "page": 1, "step": 2,
-		"name": "Bubble Battery",
-		"description": "Shoot a bubble to charge it up. A charged bubble damages the enemies it hits.",
-		"max_level": 1, "cost": 3,
+		"id": BUBBLES, "page": 1, "step": 2,
+		"name": "Bubble Bank",
+		"description": "Your form turns into a bubble when you press K or it runs out. Absorb the bubble at 4x multiplier to get a power-up, and keep one power-up after every level for the rest of the run.",
+		"max_level": 1, "cost": 1,
 		"requirements": [],
 	},
 	{
-		"id": BUBBLE_POP, "page": 1, "step": 2,
-		"name": "Bubble Burst",
-		"description": "Jump on a bubble to pop it in a big explosion.",
-		"max_level": 1, "cost": 3,
+		"id": BUBBLE_POWERS, "page": 1, "step": 3,
+		"name": "Bubble Battery & Burst",
+		"description": "Shoot a bubble to charge it up, or jump on it to pop it in a big explosion. Also unlocks bubble power-ups and a box to equip them in.",
+		"max_level": 1, "cost": 1,
 		"requirements": [],
+	},
+	{
+		"id": MODIFICATIONS, "page": 1, "step": 4,
+		"name": "Modifications",
+		"description": "Every ability box gets a modifier slot under it. A power-up placed there changes the one above it.",
+		"max_level": 1, "cost": 3,
+		"requirements": [{"id": FULL_BOXES, "text": "Have a run with all 5 power-up boxes filled"}],
 	},
 	# ----- Page 2: Onsite Repairs -----
 	{
@@ -135,8 +156,9 @@ const ALL := [
 	# ----- Page 3: Rare Resources -----
 	{
 		"id": FUSION_DOUBLE, "page": 3, "step": 1,
+		"after": [BUBBLES],
 		"name": "Rare Resources",
-		"description": "When two bubbles combine into a power, there's a chance the power-up comes in at level 2 (two levels at once).",
+		"description": "When a bubble gives you a power-up, there's a chance it comes in at level 2 (two levels at once).",
 		"max_level": 10, "cost": 1,
 		"value_base": 0, "per_level": 1, "value_text": "%s%% chance of a level 2 power-up",
 		"requirements": [{"stat": "powerups_lv2", "goal": 5, "text": "Get 5 power-ups to level 2"}],
@@ -144,7 +166,7 @@ const ALL := [
 	{
 		"id": FUSION_DOUBLE_2, "page": 3, "step": 2,
 		"name": "Refined Rare Resources",
-		"description": "A bigger chance that a combined bubble's power-up comes in at level 2.",
+		"description": "A bigger chance that a power-up from a bubble comes in at level 2.",
 		"max_level": 10, "cost": 2,
 		"value_base": 10, "per_level": 1, "value_text": "%s%% chance of a level 2 power-up",
 		"requirements": [{"stat": "powerups_lv2", "goal": 20, "text": "Get 20 power-ups to level 2"}],
@@ -152,7 +174,7 @@ const ALL := [
 	{
 		"id": FUSION_TRIPLE, "page": 3, "step": 3,
 		"name": "Elite Equipment",
-		"description": "When two bubbles combine into a power, there's a chance the power-up comes in at level 3 (three levels at once).",
+		"description": "When a bubble gives you a power-up, there's a chance it comes in at level 3 (three levels at once).",
 		"max_level": 5, "cost": 8,
 		"value_base": 0, "per_level": 1, "value_text": "%s%% chance of a level 3 power-up",
 		"requirements": [{"stat": "powerups_lv3", "goal": 20, "text": "Get 20 power-ups to level 3"}],
@@ -160,8 +182,9 @@ const ALL := [
 	# ----- Page 4: Bee Powerup Expansion -----
 	{
 		"id": BEE_EXPANSION_1, "page": 4, "step": 1,
+		"after": [BUBBLES],
 		"name": "Bee Enhancement Expansion 1",
-		"description": "Unlock more yellow power-ups: Secure Splashdown, Safety Sphere and Second Wind.",
+		"description": "Unlock more yellow power-ups: Soaring Sting, Stinging Sphere and Second Wind.",
 		"max_level": 1, "cost": 5,
 		"requirements": [
 			{"stat": "transforms_yellow", "goal": 5, "text": "Transform into the bee 5 times"},
@@ -181,6 +204,7 @@ const ALL := [
 	# ----- Page 5: Hive Powerup Expansion -----
 	{
 		"id": HIVE_EXPANSION_1, "page": 5, "step": 1,
+		"after": [BUBBLES],
 		"name": "Hive Enhancement Expansion 1",
 		"description": "Unlock more orange power-ups: Rupturous Reconstruction, Comb Conversion and Waxy Windup.",
 		"max_level": 1, "cost": 5,
@@ -202,6 +226,7 @@ const ALL := [
 	# ----- Page 6: Flower Powerup Expansion -----
 	{
 		"id": FLOWER_EXPANSION_1, "page": 6, "step": 1,
+		"after": [BUBBLES],
 		"name": "Flower Enhancement Expansion 1",
 		"description": "Unlock more white power-ups: Battle Buds, Bouncing Bloom and Bubble Bloom.",
 		"max_level": 1, "cost": 5,
@@ -238,6 +263,7 @@ const ALL := [
 	# ----- Page 8: Auto-Enhancements -----
 	{
 		"id": AUTO_ENHANCE, "page": 8, "step": 1,
+		"after": [BUBBLES],
 		"name": "Auto-Advancements",
 		"description": "If you haven't earned 3 power-ups in a level, a random gray power-up is added to your end-of-level choice.",
 		"max_level": 1, "cost": 5,
@@ -246,6 +272,7 @@ const ALL := [
 	# ----- Page 9: Extra Inventory -----
 	{
 		"id": EXTRA_PACKS, "page": 9, "step": 1,
+		"after": [BUBBLES],
 		"name": "Increased Inventory",
 		"description": "The shop has three packs on the right side.",
 		"max_level": 1, "cost": 10,
@@ -382,9 +409,26 @@ static func unmet_after(upgrade: Dictionary) -> Array:
 	return out
 
 
+static func waiting_for_run(upgrade: Dictionary) -> String:
+	"""ABILITY_CHAIN: the ability before this one, if the player hasn't beaten a
+	run's first level (its tutorial) with it yet. "" = not waiting."""
+	var i := ABILITY_CHAIN.find(upgrade.id)
+	if i <= 0 or GameProgress.is_ability_tutorial_done(ABILITY_CHAIN[i - 1]):
+		return ""
+	return String(ABILITY_CHAIN[i - 1])
+
+
 static func is_locked(upgrade: Dictionary) -> bool:
-	"""Locked = the menu shows a lock and nothing about the upgrade."""
-	return not is_maxed(upgrade.id) and not unmet_after(upgrade).is_empty()
+	"""Locked = the menu shows only the upgrade's name and a lock."""
+	return not is_maxed(upgrade.id) and (not unmet_after(upgrade).is_empty() or waiting_for_run(upgrade) != "")
+
+
+static func lock_text(upgrade: Dictionary) -> String:
+	"""What the menu says under the lock."""
+	var first := unmet_after(upgrade)
+	if not first.is_empty():
+		return "Buy first: " + ", ".join(first)
+	return "Play a run with %s first" % String(get_upgrade(waiting_for_run(upgrade)).get("name", ""))
 
 
 static func requirement_progress(req: Dictionary) -> int:
@@ -443,7 +487,7 @@ static func cannot_buy_reason(upgrade: Dictionary) -> String:
 	var level := level_of(upgrade.id)
 	if level >= int(upgrade.max_level):
 		return "maxed"
-	if not unmet_after(upgrade).is_empty():
+	if is_locked(upgrade):
 		return "locked"
 	if not unmet_requirements(upgrade, level + 1).is_empty():
 		return "requirements"
@@ -460,13 +504,16 @@ static func buy(upgrade: Dictionary) -> bool:
 
 # ===== What the game reads =====
 
-## Can the player use this ability (ABSORB, BUBBLE_CHARGE, BUBBLE_POP)? Always
-## yes in Test-menu launches, and in levels that teach them (the original
-## tutorial - TutorialLevel.all_abilities_unlocked()).
+## Can the player use this ability (ABSORB, BUBBLES, BUBBLE_POWERS, MODIFICATIONS)?
+## Tutorials 2.1 - 2.4 say which ones they have (taught_abilities()), so they play
+## the same from the Test menu as in a run. Otherwise: always yes in Test-menu launches,
+## and in the original tutorial (TutorialLevel.all_abilities_unlocked()).
 static func ability_unlocked(id: String) -> bool:
+	var level = GameShell.current_scene()
+	if level != null and level.has_method("taught_abilities"):
+		return level.taught_abilities().has(id)
 	if owns(id) or TestOptions.launched_from_test_menu:
 		return true
-	var level = GameShell.current_scene()
 	return level != null and level.has_method("all_abilities_unlocked") and level.all_abilities_unlocked()
 
 

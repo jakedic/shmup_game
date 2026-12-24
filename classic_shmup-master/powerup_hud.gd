@@ -28,6 +28,7 @@ extends Control
 ## (browse_move()) - see pause_menu_keys.gd.
 
 const GameOptions := preload("res://game_options.gd")
+const Upgrades := preload("res://upgrades.gd")
 const PowerAlterations := preload("res://player/power_alterations.gd")
 
 const MAX_BOX := 22.0       # ability box size, in shell UI units (shrinks to fit)
@@ -124,6 +125,13 @@ func _refresh() -> void:
 	var abilities := _ability_boxes()
 	var level := _level_boxes()
 	_items.clear()
+	# Nothing here at all until power-ups can be earned and kept.
+	if not Upgrades.ability_unlocked(Upgrades.BUBBLES):
+		_keyboard_index = -1
+		_hover = -1
+		_signature = _make_signature()
+		queue_redraw()
+		return
 	if _area.size.x <= 0.0:
 		queue_redraw()
 		return
@@ -188,7 +196,7 @@ func _stack_height(box: float, a_rows: int, l_rows: int, mods: bool) -> float:
 
 
 func _make_signature() -> String:
-	return "%s|%s|%s|%s|%s" % [_ability_boxes(), _level_boxes(), GameOptions.slot_types(),
+	return "%s|%s|%s|%s|%s|%s" % [Upgrades.ability_unlocked(Upgrades.BUBBLES), _ability_boxes(), _level_boxes(), GameOptions.slot_types(),
 		GameOptions.modifiers_on(), Stats.level_new_pickups.size()]
 
 

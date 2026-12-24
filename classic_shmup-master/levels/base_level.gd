@@ -279,6 +279,12 @@ func on_player_hit_multiplier() -> void:
 func on_absorb_miss_multiplier() -> void:
 	_lose_multiplier_points(ABSORB_MISS_PENALTY)
 
+func on_bubble_absorbed_multiplier() -> void:
+	"""Absorbing a bubble for its power-up uses up the multiplier: back to 1x."""
+	_set_total_multiplier_points(0.0)
+	start_score_multipliplier_timer()   # nothing left to decay - stops it
+	_refresh_multiplier_ui()
+
 func on_golden_multiplier() -> void:
 	"""A golden astroid was destroyed: jump straight to MAX_SCORE_MULTIPLIER
 	(4x, absorb-ready). Never lowers it - if the player is already at 4x or
@@ -1499,7 +1505,8 @@ func _setup_abilities_menu() -> void:
 	_abilities_menu.name = "ActiveAbilitiesMenu"
 	pause_menu.get_parent().add_child(_abilities_menu)
 	_abilities_menu.closed.connect(_on_abilities_menu_closed)
-	if not GameOptions.is_on(GameOptions.ACTIVE_LIMIT):
+	# No button until power-ups can be kept (the Bubble Bank permanent upgrade).
+	if not GameOptions.is_on(GameOptions.ACTIVE_LIMIT) or not PlayerPowerUps.Upgrades.ability_unlocked(PlayerPowerUps.Upgrades.BUBBLES):
 		return
 	var vbox := pause_menu.get_node_or_null("CenterContainer/VBoxContainer")
 	if vbox == null:

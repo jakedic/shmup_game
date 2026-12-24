@@ -7,8 +7,8 @@
 # One page per chain of upgrades (upgrades.gd - "PAGES AND STEPS"). A page
 # shows its current step: usually one upgrade, but some show two or three
 # (page 10, Fusion Powers), each with its own Buy button. Locked upgrades
-# (Upgrades.is_locked() - everything until Phase Absorption is bought) show a
-# lock and what to buy first, nothing about the upgrade itself.
+# (Upgrades.is_locked() - everything until Phase Absorption is bought) show
+# their name, a lock and what has to happen first, nothing else about the upgrade.
 #
 #   PERMANENT UPGRADES               (o) 7     <- medals you have
 #   <      1 / 9  -  Step 1 of 2      >
@@ -144,7 +144,7 @@ func _refresh() -> void:
 	var step: int = Upgrades.current_step(page)
 	_medal_count.text = str(GameProgress.medals)
 	_shown = Upgrades.current_entries(page)
-	var locked := true   # nothing on the page can be seen yet
+	var locked := true   # only names on this page for now
 	for u in _shown:
 		if not Upgrades.is_locked(u):
 			locked = false
@@ -158,7 +158,7 @@ func _refresh() -> void:
 		c.queue_free()
 	_buy_buttons.clear()
 	if locked:
-		_add_lock(Upgrades.unmet_after(_shown[0]))
+		_add_lock(_shown)
 		return
 	var compact := _shown.size() > 1
 	for i in _shown.size():
@@ -172,21 +172,35 @@ func _refresh() -> void:
 	if next_index < steps.size():
 		var names: Array = []
 		for u in Upgrades.ALL:
-			if int(u.page) == page and int(u.step) == int(steps[next_index]) and not Upgrades.is_locked(u):
+			if int(u.page) == page and int(u.step) == int(steps[next_index]):
 				names.append(String(u.name))
-		if not names.is_empty():
-			var then := _label(8, DIM_COLOR, true)
-			then.text = "Then: " + ", ".join(names)
-			_page_box.add_child(then)
+		var then := _label(8, DIM_COLOR, true)
+		then.text = "Then: " + ", ".join(names)
+		_page_box.add_child(then)
 
 
-func _add_lock(after: Array) -> void:
-	"""A locked page: a lock and what to buy first, and nothing else."""
+func _add_lock(upgrades: Array) -> void:
+	"""A locked page: the name of each upgrade on it, a lock and what to buy
+	first, and nothing else."""
+	# Several on one page share the first half of their name ("Amalgamation
+	# Augmentations: Honeyed Pollen") - that part is only written once.
+	var shared := ""
+	if upgrades.size() > 1 and ": " in String(upgrades[0].name):
+		shared = String(upgrades[0].name).get_slice(": ", 0)
+		var heading := _label(10, TITLE_COLOR, true)
+		heading.text = shared.to_upper()
+		_page_box.add_child(heading)
+	var names: Array = []
+	for u in upgrades:
+		names.append(String(u.name).trim_prefix(shared + ": ").to_upper())
+	var upgrade_names := _label(8 if upgrades.size() > 1 else 12, TITLE_COLOR, true)
+	upgrade_names.text = ", ".join(names)
+	_page_box.add_child(upgrade_names)
 	var top := Control.new()
 	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_page_box.add_child(top)
 	var lock := Control.new()
-	lock.custom_minimum_size = Vector2(0, 56)
+	lock.custom_minimum_size = Vector2(0, 54)
 	lock.draw.connect(_draw_lock.bind(lock))
 	_page_box.add_child(lock)
 	var title := _label(12, SILVER)
@@ -194,7 +208,7 @@ func _add_lock(after: Array) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_page_box.add_child(title)
 	var hint := _label(8, DIM_COLOR, true)
-	hint.text = "Buy first: " + ", ".join(after)
+	hint.text = Upgrades.lock_text(upgrades[0])
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_page_box.add_child(hint)
 	var bottom := Control.new()

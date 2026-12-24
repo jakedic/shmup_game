@@ -3,6 +3,8 @@ class_name PlayerAbsorption
 
 const PlayerHiveShot := preload("res://player/player_hive_shot.gd")
 const PlayerFlowerShot := preload("res://player/player_flower_shot.gd")
+const GameOptions := preload("res://game_options.gd")   # NEARBY_ABSORB
+const TestOptions := preload("res://test_options.gd")   # ABSORB_ASTROIDS
 const Upgrades := preload("res://upgrades.gd")   # absorbing is a permanent upgrade (Phase Absorption)
 
 ## Handles the absorb projectile, reverting out of an absorbed form, the
@@ -12,6 +14,44 @@ const Upgrades := preload("res://upgrades.gd")   # absorbing is a permanent upgr
 
 # Score multiplier the player must be at before they can fire an absorb.
 const ABSORB_REQUIRED_MULTIPLIER := 4
+
+# Option "Absorb nearby": how far it reaches, as a multiple of the jump
+# shockwave's radius (so Wide Impact makes it bigger too).
+const NEARBY_REACH_SHOCKWAVES := 2.0
+
+static func nearby_center(player: Player) -> Vector2:
+	"""Middle of the "Absorb nearby" circle, and where its tongue starts."""
+	return player.global_position + PlayerShooting.ship_center(player) - player.position
+
+static func nearby_radius() -> float:
+	return float(Stats.get_stat("player", "jump_shockwave_radius")) * NEARBY_REACH_SHOCKWAVES
+
+static func can_absorb_enemy(enemy: Node) -> bool:
+	"""Enemies with a type to give - not plain astroids (unless the Test menu
+	option is on), bosses, or anything shots pass through right now."""
+	if not (enemy is Area2D) or enemy.is_queued_for_deletion() or not enemy.monitorable:
+		return false
+	if "is_alive" in enemy and not enemy.is_alive:
+		return false
+	return enemy.has_method("get_enemy_type") \
+		or (enemy is AstroidEnemy and TestOptions.is_on(TestOptions.ABSORB_ASTROIDS))
+
+static func find_nearby_target(player: Player) -> Area2D:
+	"""Option "Absorb nearby": the closest enemy or bubble that can be absorbed
+	and touches the circle, or null. Only things on the screen count."""
+	var center := nearby_center(player)
+	var radius := nearby_radius()
+	var screen := player.get_viewport_rect()
+	var things: Array = player.get_tree().get_nodes_in_group("enemies").filter(can_absorb_enemy)
+	things.append_array(player.get_tree().get_nodes_in_group("bubble").filter(
+		func(b): return b is Bubble and b.can_be_reabsorbed()))
+	var closest: Area2D = null
+	for thing in things:
+		if not screen.has_point(thing.global_position) or not BlastReach.reaches(center, radius, thing):
+			continue
+		if closest == null or center.distance_to(thing.global_position) < center.distance_to(closest.global_position):
+			closest = thing
+	return closest
 
 static func is_absorb_ready(player: Player) -> bool:
 	"""True when pressing absorb right now would fire the absorb beam (4x
@@ -23,14 +63,25 @@ static func is_absorb_ready(player: Player) -> bool:
 		and player.score_multiplier >= ABSORB_REQUIRED_MULTIPLIER \
 		and Upgrades.ability_unlocked(Upgrades.ABSORB)
 
+static func can_make_bubbles(player: Player) -> bool:
+	"""Bubbles need the Bubble Bank permanent upgrade, and some levels turn them
+	off (player.bubble_enabled). Without them a form just runs out."""
+	return player.bubble_enabled and Upgrades.ability_unlocked(Upgrades.BUBBLES)
+
 static func handle_absorb_input(player: Player) -> void:
 	"""Process absorption input"""
 	# Absorbing is only allowed at ABSORB_REQUIRED_MULTIPLIER (max, 4x),
 	# and only once Phase Absorption is bought.
 	if Input.is_action_pressed("absorb") and player.can_absorb and player.current_form == 'default' and player.score_multiplier >= ABSORB_REQUIRED_MULTIPLIER \
 			and Upgrades.ability_unlocked(Upgrades.ABSORB):
-		absorb(player)
-	if Input.is_action_pressed("absorb") and player.can_absorb and player.current_form != 'default':
+		if GameOptions.is_on(GameOptions.NEARBY_ABSORB):
+			# Nothing in the circle = nothing happens (no miss, no cooldown).
+			var target := find_nearby_target(player)
+			if target:
+				absorb(player, target)
+		else:
+			absorb(player)
+	if Input.is_action_pressed("absorb") and player.can_absorb and player.current_form != 'default' and can_make_bubbles(player):
 		shoot_bubble(player)
 		# Keeps half the points earned above 4x (see base_level.gd). Called
 		# before revert, so revert's "ability ended" call is a no-op.
@@ -39,8 +90,9 @@ static func handle_absorb_input(player: Player) -> void:
 	if Input.is_action_pressed("revert") and not player.is_dashing:
 		revert_absorption(player)
 
-static func absorb(player: Player) -> void:
-	"""Fire absorption projectile"""
+static func absorb(player: Player, target: Area2D = null) -> void:
+	"""Fire absorption projectile - straight ahead, or at `target` (option
+	"Absorb nearby")."""
 	player.current_velocity = Vector2.ZERO
 	if not player.can_absorb or not player.is_alive:
 		return
@@ -54,6 +106,8 @@ static func absorb(player: Player) -> void:
 	var boomerang = create_absorption_projectile(player)
 	if boomerang:
 		launch_absorption_projectile(player, boomerang)
+		if target:
+			boomerang.aim_at(nearby_center(player), target)
 		# Freeze the whole game while the absorb beam is out. The beam
 		# (bullets/absorb.gd) keeps running on its own and ends the freeze
 		# through absorb_complete()/absorb_fail() below.
@@ -169,6 +223,17 @@ static func absorb_complete(player: Player, hit_enemy_type: String) -> void:
 		GameShell.multiplier_on_ability_gained()
 
 		emphasize_ability_acquired(player)
+
+static func bubble_absorb_complete(player: Player, bubble: Bubble) -> void:
+	"""The beam caught one of the player's own bubbles (GameOptions
+	BUBBLE_REABSORB): it flies in and gives its power-up. That uses up the
+	multiplier. No transformation."""
+	player.currently_absorbing = false
+	_end_absorb_freeze(player)
+	var level = GameShell.current_scene()
+	if level and level.has_method("on_bubble_absorbed_multiplier"):
+		level.on_bubble_absorbed_multiplier()
+	bubble.play_reabsorb_sequence()   # pauses the game again until the popup is closed
 
 static func absorb_fail(player: Player) -> void:
 	# The beam can report a miss more than once - only penalize the first.

@@ -250,6 +250,9 @@ var jump_enabled: bool = true
 # Off = K does nothing (no absorb beam, no bubble) and the absorb-ready
 # white border + side-HUD prompt stay hidden (PlayerAbsorption.is_absorb_ready()).
 var absorb_enabled: bool = true
+# Off = no bubbles: K does nothing while transformed, and a form that runs out
+# just ends instead of being shot out as a bubble.
+var bubble_enabled: bool = true
 var is_absorbing: int = 0
 var current_velocity: Vector2 = Vector2.ZERO
 var time_since_last_damage: float = 0.0

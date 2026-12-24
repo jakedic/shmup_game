@@ -86,6 +86,7 @@ var start_position = Vector2.ZERO
 var distance_traveled = 0.0
 
 var hit_enemy_type = 0
+var absorbed_bubble = null   # one of the player's own bubbles, if that's what the beam caught
 
 # Add these variables for scaling effect
 var scale_progress = 0.0  # 0 to 1 for growing, then 1 to 0 for shrinking
@@ -94,6 +95,13 @@ var max_scale_y = 11.0  # was 8.0 - beam reaches a bit further
 var min_scale_y = 1.0
 var growing = true  # Whether we're in the growing or shrinking phase
 var absorption_active = true  # Whether absorption is still happening
+
+# Option "Absorb nearby": the enemy or bubble the tongue goes to, instead of
+# straight ahead. null = the normal beam. See aim_at().
+const AIMED_TIME := 0.22   # seconds to get there, and the same to come back
+var aimed := false
+var aim_target: Area2D = null
+var aim_length := 0.0      # px from the ship to the target
 
 # Store the original texture size for positioning calculations
 var original_sprite_height = 0.0
@@ -121,6 +129,27 @@ func start(pos, player):
 	target_player = player
 	start_position = pos  # Record starting position
 
+## Call right after start(): the tongue goes from `from` (the ship) to `target`,
+## catches it and comes back. It can't catch anything else on the way.
+func aim_at(from: Vector2, target: Area2D) -> void:
+	aimed = true
+	aim_target = target
+	scaling_speed = 1.0 / AIMED_TIME
+	set_deferred("monitoring", false)   # no touching other things - it's caught in _physics_process()
+	global_position = from
+	var to_target := target.global_position - from
+	aim_length = to_target.length()
+	if aim_length > 0.01:
+		rotation = Vector2.UP.angle_to(to_target)   # the beam is drawn pointing up
+	_set_aimed_length(0.0)
+
+
+# The tongue drawn from the ship to `length` px towards the target.
+func _set_aimed_length(length: float) -> void:
+	$Sprite2D.scale.y = maxf(length, 0.01) / original_sprite_height
+	$Sprite2D.position.y = -length * 0.5
+
+
 func _physics_process(delta):
 	# Only continue scaling if absorption is still active
 	if absorption_active:
@@ -133,13 +162,17 @@ func _physics_process(delta):
 			if scale_progress >= 1.0:
 				scale_progress = 1.0
 				growing = false  # Switch to shrinking phase
+				if aimed and is_instance_valid(aim_target):
+					_on_area_entered(aim_target)   # got there
 		else:
 			# Shrink from max to min
 			scale_progress -= scaling_speed * delta
 			if scale_progress <= 0.0:
 				scale_progress = 0.0
 				absorption_active = false  # Stop absorption when small again
-				if has_hit_enemy and target_player and target_player.has_method("absorb_complete"):
+				if is_instance_valid(absorbed_bubble) and is_instance_valid(target_player):
+					PlayerAbsorption.bubble_absorb_complete(target_player, absorbed_bubble)
+				elif has_hit_enemy and not absorbed_bubble and target_player and target_player.has_method("absorb_complete"):
 					target_player.absorb_complete(hit_enemy_type)  # Callback to player
 				else:
 					target_player.absorb_fail()
@@ -150,6 +183,10 @@ func _physics_process(delta):
 		# Use ease function for smoother transition
 		t = smoothstep(0.0, 1.0, t)  # This creates an S-shaped curve
 		
+		if aimed:
+			_set_aimed_length(aim_length * t)
+			return
+
 		var current_scale_y = lerp(min_scale_y, max_scale_y, t)
 		$Sprite2D.scale.y = current_scale_y
 		$CollisionShape2D.scale.y = current_scale_y * 0.75
@@ -221,6 +258,17 @@ func _exit_tree():
 
 
 func _on_area_entered(area):
+	if aimed and area != aim_target:
+		return
+	# Option "Absorb bubble for power": the player's own bubble gives its power-up.
+	if area is Bubble and not has_hit_enemy:
+		if area.can_be_reabsorbed():
+			absorbed_bubble = area
+			hit_enemy_type = ""   # no transformation
+			has_hit_enemy = true   # the beam pulls back in, like after catching an enemy
+			returning = true
+			area.hold_for_reabsorb()
+		return
 	if area.is_in_group("enemies") and not has_hit_enemy:
 		# Test option (TestOptions.ABSORB_ASTROIDS): plain astroids can be
 		# absorbed too, and give the gray form.

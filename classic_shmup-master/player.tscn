@@ -14,6 +14,7 @@
 [ext_resource type="Script" uid="uid://dfuht1sy0h31w" path="res://player/player_shadow.gd" id="7_shadow"]
 [ext_resource type="Script" uid="uid://c8g0wu2ofd8c7" path="res://player/absorb_ready_outline.gd" id="8_outline"]
 [ext_resource type="Script" path="res://player/jump_ready_outline.gd" id="10_jumpoutline"]
+[ext_resource type="Script" path="res://player/absorb_range_circle.gd" id="11_absorbrange"]
 [ext_resource type="SpriteFrames" uid="uid://dnic8juvhxejs" path="res://player/anim/player_ship_frames.tres" id="9_shipanim"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_rbfoc"]
@@ -90,6 +91,10 @@ bullet_pollen_puff_scene = ExtResource("3_pollen_puff")
 absorb_scene = ExtResource("4_b26j0")
 default_sprite_texture = ExtResource("5_n7ghd")
 yellow_sprite_texture = ExtResource("6_b26j0")
+
+[node name="AbsorbRange" type="Node2D" parent="."]
+visible = false
+script = ExtResource("11_absorbrange")
 
 [node name="Shadow" type="Sprite2D" parent="." unique_id=1847203915]
 script = ExtResource("7_shadow")

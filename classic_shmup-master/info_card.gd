@@ -21,7 +21,8 @@
 #     |  Press SPACE to go on |
 #     +-----------------------+
 #
-# Every part is optional except the title. Shoot / start closes it.
+# Every part is optional except the title. Shoot / start closes it, unless the
+# card names one button that does ("close_action").
 extends Control
 
 signal closed
@@ -69,6 +70,8 @@ var _key_rows: Array = []   # Array of Array[String]
 var _key_timeline: Array = []   # [[key, from, to], ...] in clip seconds
 var _key_cooldowns: Array = []  # [[key, from, to], ...] in clip seconds
 
+var _close_action := ""         # "" = shoot or start closes the card
+
 var _dim: ColorRect
 var _panel: PanelContainer
 var _title: Label
@@ -105,6 +108,9 @@ func _ready() -> void:
 ##             looping clip with its own description under it: a list of
 ##             {"video": ..., "text": ...}, e.g.
 ##             [{"video": "res://.../a.ogv", "text": "Do this."}, ...]
+##   "close_action" - input action that closes the card, e.g. "absorb" - then
+##             nothing else does. Without it: shoot or start
+##   "prompt" - the blinking line at the bottom, instead of "Press ... to continue"
 func show_card(config: Dictionary) -> void:
 	if _active:
 		await closed   # one card at a time - wait for the current one
@@ -139,7 +145,9 @@ func show_card(config: Dictionary) -> void:
 		_add_section(section, sections.size())
 	_sections_box.visible = _sections_box.get_child_count() > 0
 
-	_prompt.text = "Press %s to continue" % _key_name("shoot", "SPACE")
+	_close_action = config.get("close_action", "")
+	var button := _key_name("shoot", "SPACE") if _close_action == "" else _key_name(_close_action, _close_action.to_upper())
+	_prompt.text = config.get("prompt", "Press %s to continue" % button)
 
 	_dim.visible = true
 	_panel.visible = true
@@ -175,7 +183,10 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if not _active or not event.is_pressed() or event.is_echo():
 		return
-	if not (event.is_action_pressed("shoot") or event.is_action_pressed("start")):
+	if _close_action != "":
+		if not event.is_action_pressed(_close_action):
+			return
+	elif not (event.is_action_pressed("shoot") or event.is_action_pressed("start")):
 		return
 	get_viewport().set_input_as_handled()
 	if _grace <= 0.0:

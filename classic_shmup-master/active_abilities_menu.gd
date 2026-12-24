@@ -38,10 +38,11 @@ const PowerAlterations := preload("res://player/power_alterations.gd")
 ## Power-ups picked up during the current level aren't listed - they're
 ## always on until the level ends.
 ##
-## First time it opens (GameProgress.abilities_hint_seen): three explainer
-## boxes, one after another, before the menu can be used - two just under the
-## ability boxes, then one under the first modifier box (skipped if
-## modifier boxes are off). Any key or click moves to the next one.
+## First time it opens (GameProgress.abilities_hint_seen): two explainer boxes,
+## one after another, before the menu can be used, just under the ability boxes.
+## The first time it opens with modifier boxes (the Modifications permanent
+## upgrade - GameProgress.modifier_hint_seen): a third one, under the first
+## modifier box. Any key or click moves to the next one.
 ##
 ## Keyboard: arrows/WASD to move around the boxes and list, J/Space/Enter to
 ##           pick, Esc cancels a pick, P (pause) or Esc = DONE.
@@ -89,12 +90,13 @@ var _opened_msec := 0
 # ----- first-time explainer boxes -----
 const HINT_TEXTS := [
 	"In the ability menu you can select which power-ups to equip to your ship. All others become inactive until they are equipped.",
-	"You start with 5 ability boxes, but only certain types of abilities can go in each box. Power-ups that can fit in a power-up slot are highlighted when the slot is selected.",
-	"Each slot also has a modifier slot. Placing a power-up in the modifier slot modifies the main power-up. The modification is dependent on the color of the power-up placed in the modifier slot.",
+	"You have %d ability boxes, but only certain types of abilities can go in each box. Power-ups that can fit in a power-up slot are highlighted when the slot is selected.",
+	"Your slots now have modifier slots. Placing a power-up in the modifier slot modifies the main power-up. The modification is dependent on the color of the power-up placed in the modifier slot.",
 ]
 const HINT_FONT := 6
 const HINT_PAD := 5.0
 var _hint := -1   # which explainer box is showing (-1 = none)
+var _hint_queue: Array = []   # the ones to show this time, in order (index into HINT_TEXTS)
 
 
 func _ready() -> void:
@@ -129,20 +131,27 @@ func open(is_forced: bool = false) -> void:
 		list_cursor = maxi(ids.find(benched[0]), 0)
 	_opened_msec = Time.get_ticks_msec()
 	# First time: the explainer boxes.
-	_hint = 0 if not GameProgress.abilities_hint_seen else -1
+	_hint_queue = []
+	if not GameProgress.abilities_hint_seen:
+		_hint_queue.append_array([0, 1])
+	if _mods() and not GameProgress.modifier_hint_seen:
+		_hint_queue.append(2)
+	_hint = _hint_queue[0] if not _hint_queue.is_empty() else -1
 	show()
 	queue_redraw()
 
 
 ## Next explainer box (or done - remembered so they never show again).
 func _next_hint() -> void:
-	_hint += 1
-	# The modifier box hint only makes sense with modifier boxes on.
-	if _hint == 2 and not _mods():
-		_hint += 1
-	if _hint >= HINT_TEXTS.size():
+	var next := _hint_queue.find(_hint) + 1
+	if next < _hint_queue.size():
+		_hint = _hint_queue[next]
+	else:
 		_hint = -1
-		GameProgress.mark_abilities_hint_seen()
+		if _hint_queue.has(0):
+			GameProgress.mark_abilities_hint_seen()
+		if _hint_queue.has(2):
+			GameProgress.mark_modifier_hint_seen()
 	queue_redraw()
 
 
@@ -164,6 +173,8 @@ func _draw_hint(font: Font) -> void:
 	var w := PANEL_W - 20.0
 	var x := _left() + 10.0
 	var text: String = HINT_TEXTS[_hint]
+	if "%d" in text:
+		text = text % _box_count()
 	var text_size: Vector2 = font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, w - HINT_PAD * 2.0, HINT_FONT)
 	var h := text_size.y + HINT_PAD * 2.0 + 9.0
 	var gold := Color(1.0, 0.85, 0.35)
@@ -173,13 +184,9 @@ func _draw_hint(font: Font) -> void:
 	draw_rect(r, Color(0.05, 0.06, 0.14, 0.97), true)
 	draw_rect(r, gold, false, 1.0)
 	draw_multiline_string(font, Vector2(x + HINT_PAD, top + HINT_PAD + HINT_FONT), text, HORIZONTAL_ALIGNMENT_LEFT, w - HINT_PAD * 2.0, HINT_FONT, -1, Color(0.9, 0.92, 1.0))
-	var more := "%d/%d  -  any key or click" % [_hint + 1, _hint_total()]
+	var more := "%d/%d  -  any key or click" % [_hint_queue.find(_hint) + 1, _hint_queue.size()]
 	var ms: Vector2 = font.get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, 5)
 	draw_string(font, Vector2(r.end.x - ms.x - HINT_PAD, r.end.y - 3), more, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, gold)
-
-
-func _hint_total() -> int:
-	return HINT_TEXTS.size() if _mods() else HINT_TEXTS.size() - 1
 
 
 # ----- box grid -----

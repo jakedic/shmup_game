@@ -15,6 +15,7 @@ signal bounced_off_player(total_bounces: int)
 # long it's allowed to keep bouncing before it's forced to pop on its own.
 @export var bubble_lifetime: float = 3600.0
 
+const GameOptions := preload("res://game_options.gd")   # BUBBLE_REABSORB: how bubbles give power-ups
 const Upgrades := preload("res://upgrades.gd")   # charging and jump-popping are permanent upgrades
 
 # Pop explosion damage = bubble damage x this. Jumping on a bubble hits
@@ -322,7 +323,7 @@ func _process(delta: float):
 		queue_free()
 		return
 
-	if not is_power_bubble:
+	if not is_power_bubble and not GameOptions.is_on(GameOptions.BUBBLE_REABSORB):
 		_apply_bubble_attraction(delta)
 
 	position += direction * speed * delta
@@ -567,12 +568,12 @@ func _on_shot(bullet: Area2D) -> void:
 	  passes through    - the bullet isn't used up: it does any of the above
 	                      and keeps going to hit whatever is behind
 	With none of the first three on, shots just pass through the bubble.
-	Powering up needs the Bubble Battery permanent upgrade.
+	Powering up needs the Bubble Battery & Burst permanent upgrade.
 	With the Test menu's "Pops after 10 bounces" on, every shot also gives
 	it BOUNCE_POP_SHOT_REFRESH more bounces (before any knock-back bounce)."""
 	_add_bounces(BOUNCE_POP_SHOT_REFRESH)
 	var explodes := TestOptions.is_on(TestOptions.BUBBLE_SHOT_EXPLODES)
-	var charges := TestOptions.is_on(TestOptions.BUBBLE_SHOT_CHARGES) and Upgrades.ability_unlocked(Upgrades.BUBBLE_CHARGE)
+	var charges := TestOptions.is_on(TestOptions.BUBBLE_SHOT_CHARGES) and Upgrades.ability_unlocked(Upgrades.BUBBLE_POWERS)
 	var bounces := TestOptions.is_on(TestOptions.BUBBLE_SHOT_BOUNCES)
 	if not (explodes or charges or bounces):
 		return
@@ -637,8 +638,8 @@ func on_shockwave_hit(center: Vector2) -> void:
 						  normal form and the bubble is carrying something.
 	  pops + explodes   - pops in a big explosion (like shooting it)
 	  powers up (normal)- bounces off the ring and becomes charged
-	If it doesn't pop, it always bounces off the ring. Popping needs the Bubble
-	Burst permanent upgrade, powering up needs Bubble Battery."""
+	If it doesn't pop, it always bounces off the ring. Popping and
+	powering up need the Bubble Battery & Burst permanent upgrade."""
 	if ignore_landing_for > 0.0 and time_elapsed < ignore_landing_for:
 		ignore_landing_for = 0.0   # only the landing of the jump it was fired in
 		return
@@ -648,7 +649,7 @@ func on_shockwave_hit(center: Vector2) -> void:
 	var regained := false
 	if TestOptions.is_on(TestOptions.BUBBLE_JUMP_REGAINS):
 		regained = _give_power_to_player()
-	if TestOptions.is_on(TestOptions.BUBBLE_JUMP_EXPLODES) and Upgrades.ability_unlocked(Upgrades.BUBBLE_POP):
+	if TestOptions.is_on(TestOptions.BUBBLE_JUMP_EXPLODES) and Upgrades.ability_unlocked(Upgrades.BUBBLE_POWERS):
 		pop_bubble("bubble_jump_pop")
 		queue_free()
 		return
@@ -659,7 +660,7 @@ func on_shockwave_hit(center: Vector2) -> void:
 
 	_bounce_away_from(center)
 	flash_white()
-	if TestOptions.is_on(TestOptions.BUBBLE_JUMP_CHARGES) and Upgrades.ability_unlocked(Upgrades.BUBBLE_CHARGE):
+	if TestOptions.is_on(TestOptions.BUBBLE_JUMP_CHARGES) and Upgrades.ability_unlocked(Upgrades.BUBBLE_POWERS):
 		_become_shockwave_charged("bubble_charged")
 
 func _send_shockwave() -> void:
@@ -1131,6 +1132,8 @@ func _try_merge_with_bubble(other: Bubble) -> void:
 	the lower-instance-id bubble (the one that existed first) performs the
 	merge and frees the other one; the higher-id bubble just no-ops here and
 	waits to be freed."""
+	if GameOptions.is_on(GameOptions.BUBBLE_REABSORB):
+		return  # bubbles are absorbed for their power-up instead - they pass through each other
 	if is_power_bubble or other.is_power_bubble:
 		return  # power bubbles don't fuse further
 	if _is_fusing or other._is_fusing:
@@ -1146,6 +1149,25 @@ func _try_merge_with_bubble(other: Bubble) -> void:
 	combined_types.append_array(other.enemy_types)
 
 	_play_fusion_sequence(other, combined_types)
+
+# ---- Absorbing a bubble for its power-up (GameOptions.BUBBLE_REABSORB) ----
+# At 4x the player can catch their own bubble with the absorb beam
+# (bullets/absorb.gd). It turns into a power bubble and gives a power-up of its type.
+
+func can_be_reabsorbed() -> bool:
+	return GameOptions.is_on(GameOptions.BUBBLE_REABSORB) and absorbed_enemy_type != "" \
+		and not is_power_bubble and not _is_fusing and not is_queued_for_deletion()
+
+func hold_for_reabsorb() -> void:
+	"""The beam has it: it stays put while the beam pulls back in."""
+	_is_fusing = true
+	set_deferred("monitoring", false)
+	set_deferred("monitorable", false)
+
+func play_reabsorb_sequence() -> void:
+	"""Same ending as two bubbles combining, without the spiral."""
+	get_tree().paused = true
+	_grow_and_give_power(enemy_types.duplicate())
 
 # ---- Fusion cutscene (see _play_fusion_sequence()) ----
 # Everything here runs while the whole game is paused, like the absorb freeze.
@@ -1200,11 +1222,17 @@ func _play_fusion_sequence(other: Bubble, combined_types: Array) -> void:
 	if is_instance_valid(other):
 		other.queue_free()
 	global_position = center
+	await _grow_and_give_power(combined_types, other_charged)
+
+func _grow_and_give_power(combined_types: Array, charged: bool = false) -> void:
+	"""Turn into a bigger power bubble, fly to the player and give the
+	power-up. The game is already paused; the bubble frees itself at the end."""
+	var tree := get_tree()
 	become_power_bubble(combined_types)
-	if other_charged:
+	if charged:
 		_become_shockwave_charged()
 	var base_scale := scale
-	tw = _paused_tween()
+	var tw := _paused_tween()
 	tw.tween_property(self, "scale", base_scale * FUSION_BIG_SCALE * 1.2, FUSION_GROW_DURATION * 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(self, "scale", base_scale * FUSION_BIG_SCALE, FUSION_GROW_DURATION * 0.4)
 	tw.tween_interval(FUSION_HOLD_DURATION)

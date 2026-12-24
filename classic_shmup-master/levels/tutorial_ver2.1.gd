@@ -3,8 +3,8 @@
 # TUTORIAL VERSION 2.1 (2026-12-22) - the reworked tutorial: no absorbing or
 # bubbles, asteroid cleanup story, shooting before jumping, the junk collecting
 # wave after shooting and the green-border "Jump On" wave after jumping (both
-# built in levels/a_test.gd). Not used by the real game - launch it from the
-# Test menu.
+# built in levels/a_test.gd). The first level of a new game
+# (GameProgress.get_level_scene()).
 #
 # Waves:
 #   _movement_wave     talk + Movement card, dodge astroids
@@ -13,6 +13,7 @@
 #   _jump_wave         talk + Jump card, jump over astroids 3 times
 #   _jump_on_wave      jump on green-bordered astroids, destroy 50 (side box talk)
 #   _final_exam_wave   talk, then a random gauntlet: tunnel, ambush, spiral, gates, meteors
+#                      (any astroid in it can have a green border)
 #   _outro_wave        talk, end of the level
 #
 # Taken out: waves 3 (absorb), 3b (green bubbles) and 5a-5c (using bubbles),
@@ -20,8 +21,9 @@
 # (bombs were taught in 5c, with bubbles). The absorb button stays off all
 # level.
 #
-# A wave ends as soon as its goal is met: astroids that haven't come in yet are
-# called off, the rest drift on into the next wave (see WAVE ENDS below).
+# Meeting a wave's goal early doesn't cut it short: everything still comes in, and
+# the next wave starts once most of it has gone past. The last few drift on into the
+# next wave (see WAVE ENDS below).
 #
 # The dialogue and challenges are in this file. The movement, shoot and jump
 # waves' spawns are shared with the real tutorial and level_0 (waves/asteroid_*_wave_1.gd) -
@@ -62,6 +64,14 @@ const FORMATION_GAP_MIN := 3.5     # seconds between formations (random between 
 const FORMATION_GAP_MAX := 5.0
 
 
+const Upgrades := preload("res://upgrades.gd")
+
+## The abilities the player has in this level (Upgrades.ability_unlocked()), also
+## when it's started from the Test menu. None yet.
+func taught_abilities() -> Array:
+	return []
+
+
 func _ready() -> void:
 	super._ready()   # TutorialLevel sets up its full wave list + challenge hooks...
 	waves = [_movement_wave, _shoot_wave, _junk_wave, _jump_wave, _jump_on_wave, _final_exam_wave, _outro_wave]   # ...then swap in the reworked one
@@ -82,26 +92,38 @@ func _retry_wave() -> void:
 
 # ===== WAVE ENDS =====
 # Every wave finishes with these two lines:
-#     await _wait_until_over(...)   goal met, failed, or nothing left to do
+#     await _wait_until_over(...)   everything has come in and mostly gone past
 #     _wave_over()                  on to the next wave, or replay this one
 const GOAL_MET_HOLD := 0.8   # seconds the ticked box stays up before the next wave
-const SURVIVE_LINE := 0.8    # dodging waves are over once everything is below this much of the screen
-const LEFT_TO_RETRY := 3     # a missed goal replays once this few are still on screen
+# An astroid has gone past once it's this far beyond the middle of the screen, the way
+# it's heading (in screen heights: 0 = the middle, 0.5 = the bottom edge).
+const PAST_GOAL_MET := 0.2   # goal met - smaller = the next wave starts sooner
+const PAST_SURVIVE := 0.3    # dodging waves
+const PAST_MISSED := 0.5     # goal not met yet - still time to get there
+const LEFT_OVER := 3         # the wave is over once this few haven't gone past
 
-## Waits while the wave's challenge is still open and there's something left in
-## it: astroids still to come, or more than `left` of them above `line` (0 =
-## top of the screen, 1 = bottom).
-func _wait_until_over(left: int = LEFT_TO_RETRY, line: float = 1.0) -> void:
-	var size := get_viewport_rect().size
-	while is_inside_tree() and _challenge_state == ChallengeState.PENDING:
-		var showing := 0
+## Waits until every astroid has come in and no more than `left` of them still
+## have to go past. Stops right away if the challenge is failed (all health lost).
+func _wait_until_over(left: int = LEFT_OVER, past: float = PAST_MISSED) -> void:
+	while is_inside_tree() and _challenge_state != ChallengeState.FAILED:
+		var limit := PAST_GOAL_MET if _challenge_state == ChallengeState.DONE else past
+		var coming := 0
 		for e in get_tree().get_nodes_in_group("enemies"):
-			if not e.is_queued_for_deletion() and e.global_position.y < size.y * line \
-					and e.global_position.x > -10.0 and e.global_position.x < size.x + 10.0:
-				showing += 1
-		if _pending_spawns == 0 and showing <= left:
+			if e is AstroidEnemy and not e.is_queued_for_deletion() and not _has_gone_past(e, limit):
+				coming += 1
+		if _pending_spawns == 0 and coming <= left:
 			return
 		await wait(0.1)
+
+
+func _has_gone_past(astroid: AstroidEnemy, limit: float) -> bool:
+	var size := get_viewport_rect().size
+	var from_middle: Vector2 = astroid.global_position - size * 0.5
+	var heading: Vector2 = astroid.travel_velocity.normalized()
+	if from_middle.dot(heading) >= limit * size.y:
+		return true
+	# Off the screen already and moving away from it.
+	return not Rect2(Vector2.ZERO, size).grow(10.0).has_point(astroid.global_position) and from_middle.dot(heading) > 0.0
 
 
 ## Ends the wave now, without waiting for the screen to clear.
@@ -158,7 +180,7 @@ func _movement_wave() -> void:
 	show_challenge()   # instructions + challenge fade in now that the talking's done
 
 	AsteroidDodgeWave1.run(self)   # spawns live in waves/asteroid_dodge_wave_1.gd
-	await _wait_until_over(0, SURVIVE_LINE)
+	await _wait_until_over(0, PAST_SURVIVE)
 	_wave_over()
 
 
@@ -226,10 +248,8 @@ func _junk_wave() -> void:
 	# The other pieces, repeating: top left to bottom right, top right to
 	# bottom left, then straight down a random lane. The diagonals start and
 	# end at a slightly different spot each time. Small astroids fall in random
-	# lanes the whole time. Stops early once the mission is done.
+	# lanes the whole time. All of them come, also once the mission is done.
 	for i in JUNK_TOTAL - 1:
-		if not _challenge_pending(CHALLENGE_COLLECT_JUNK):
-			break
 		var from := randf_range(0.15, 0.85)
 		var to := from
 		match i % 3:
@@ -253,6 +273,8 @@ func _junk_wave() -> void:
 	while is_inside_tree() and _challenge_pending(CHALLENGE_COLLECT_JUNK) and not get_tree().get_nodes_in_group("junk").is_empty():
 		await _drop_astroids(ASTROID_INTERVAL)
 
+	if _challenge_state == ChallengeState.DONE:
+		await _wait_until_over()
 	_wave_over()   # got enough: next wave. Fell short: replay.
 
 
@@ -260,7 +282,7 @@ func _junk_wave() -> void:
 ## `seconds`.
 func _drop_astroids(seconds: float) -> void:
 	for i in roundi(seconds / ASTROID_INTERVAL):
-		if not is_inside_tree() or not _challenge_pending(CHALLENGE_COLLECT_JUNK):
+		if not is_inside_tree():
 			return
 		var lane := randf_range(0.05, 0.95)
 		spawn_drift_wave({"enemy": ASTROID_SMALL, "start_side": Side.TOP, "start_percent": lane, "end_side": Side.BOTTOM, "end_percent": lane, "speed": JUNK_SPEED})
@@ -272,6 +294,9 @@ func _on_node_added(node: Node) -> void:
 	super(node)
 	if node is JunkCollectable:
 		node.collected.connect(_on_junk_collected)
+	elif _exam_greens_on and node is AstroidEnemy and randf() < EXAM_GREEN_CHANCE:
+		# Final gauntlet. The border can only be added once it's ready.
+		node.ready.connect(func(): node.set_jump_kill(true), CONNECT_ONE_SHOT)
 
 
 func _on_junk_collected() -> void:
@@ -363,14 +388,14 @@ func _jump_on_wave() -> void:
 			await wait(NEXT_ASTROID_DELAY)
 
 	# 2. Formations, each ring turned a random way: one straight down at a random
-	# spot, the next diagonal from a random top corner, and so on. Stops early
-	# once the mission is done.
+	# spot, the next diagonal from a random top corner, and so on. All of them
+	# come, also once the mission is done.
 	_loose_astroids_coming = true
 	_drop_loose_astroids(ASTROID_MEDIUM, MEDIUM_INTERVAL)   # not awaited - these run alongside the formations
 	_drop_loose_astroids(ASTROID_SMALL, SMALL_INTERVAL)
 	for i in FORMATION_COUNT:
-		if not _challenge_pending(CHALLENGE_DESTROY_ASTROIDS) or not is_inside_tree():
-			break
+		if not is_inside_tree():
+			return
 		var from := randf_range(0.28, 0.72)   # across the screen, 0-1
 		var to := from
 		if i % 2 == 1:
@@ -380,7 +405,7 @@ func _jump_on_wave() -> void:
 				from = 1.0 - from
 				to = 1.0 - to
 		_spawn_formation(from, to)
-		await _wait_while_challenge_pending(randf_range(FORMATION_GAP_MIN, FORMATION_GAP_MAX))
+		await wait(randf_range(FORMATION_GAP_MIN, FORMATION_GAP_MAX))
 	_loose_astroids_coming = false
 
 	await _wait_until_over()
@@ -393,7 +418,7 @@ var _loose_astroids_coming := false
 ## formations are done.
 func _drop_loose_astroids(astroid: PackedScene, interval: float) -> void:
 	var attempt := _wave_serial   # a replay starts its own - this one stops
-	while attempt == _wave_serial and _loose_astroids_coming and _challenge_pending(CHALLENGE_DESTROY_ASTROIDS) and is_inside_tree():
+	while attempt == _wave_serial and _loose_astroids_coming and is_inside_tree():
 		var lane := randf_range(0.1, 0.9)
 		spawn_drift_wave({"enemy": astroid, "start_side": Side.TOP, "start_percent": lane, "end_side": Side.BOTTOM, "end_percent": lane, "speed": JUMP_ASTROID_SPEED})
 		await wait(interval)
@@ -427,10 +452,10 @@ func _spawn_formation_astroid(at: Vector2, velocity: Vector2, green: bool = fals
 
 # The final gauntlet: patterns that aren't in the earlier waves, in a new order
 # and with new positions every time (replays too). Jumping and shooting both on.
-#   1. All of EXAM_SECTIONS, shuffled.
-#   2. The finale: a green gate, then another, through a meteor shower.
-# Medium astroids keep drifting through the whole time. Losing all your health
-# stops it right away and starts a new shuffle.
+# Medium astroids keep drifting through the whole time, and every astroid has an
+# EXAM_GREEN_CHANCE chance of a green border (medium ones and the pieces they
+# break into too). Losing all your health stops it right away and starts a new
+# shuffle.
 func _final_exam_wave() -> void:
 	_set_abilities(true, true, false)
 	begin_challenge({
@@ -448,6 +473,7 @@ func _final_exam_wave() -> void:
 		], RED_FROG)
 	show_challenge()   # instructions + challenge fade in now that the talking's done
 
+	_exam_greens_on = true
 	_exam_mediums_coming = true
 	_exam_mediums()   # not awaited - runs alongside the sections
 
@@ -458,16 +484,13 @@ func _final_exam_wave() -> void:
 		await _wait_while_challenge_pending(randf_range(EXAM_GAP_MIN, EXAM_GAP_MAX))
 		if not _exam_going():
 			break
-
-	if _exam_going():
-		_exam_gates()   # not awaited - both at once
-		await _exam_meteors()
 	_exam_mediums_coming = false
 
-	await _wait_until_over(0, SURVIVE_LINE)
+	await _wait_until_over(0, PAST_SURVIVE)
 	_wave_over()
 
 
+const EXAM_GREEN_CHANCE := 0.05    # 0-1, for every astroid in the gauntlet
 const EXAM_GAP_MIN := 0.8          # seconds between sections (random between these)
 const EXAM_GAP_MAX := 1.6
 const EXAM_MEDIUM_INTERVAL := 6.0  # seconds between the medium astroids drifting through
@@ -488,7 +511,7 @@ const SPIRAL_INTERVAL := 0.34      # seconds between shots, each sends one per a
 const SPIRAL_ARMS := 2
 const SPIRAL_TURN := 23.0          # degrees it turns between shots
 const SPIRAL_SPEED := 65.0
-# Gates: thick walls across the whole screen with a green astroid in each.
+# Gates: thick walls across the whole screen.
 const GATE_COUNT := 2
 const GATE_ROWS := 3
 const GATE_SPACING := 17.0         # px between astroids
@@ -501,6 +524,7 @@ const METEOR_SPEED_MIN := 105.0
 const METEOR_SPEED_MAX := 135.0
 
 var _exam_mediums_coming := false
+var _exam_greens_on := false   # see _on_node_added()
 
 
 ## False once the player has lost all their health (or left).
@@ -586,19 +610,13 @@ func _exam_spiral() -> void:
 func _exam_gates() -> void:
 	var width := get_viewport_rect().size.x
 	var columns := int(width / GATE_SPACING) + 1
-	var last := -100
 	for gate in GATE_COUNT:
 		if not _exam_going():
 			return
-		# The green one, in the middle row - well away from the last gate's.
-		var green := randi_range(2, columns - 3)
-		while absi(green - last) < 4:
-			green = randi_range(2, columns - 3)
-		last = green
 		for row in GATE_ROWS:
 			for column in columns:
 				var at := Vector2(column * GATE_SPACING, -12.0 - row * GATE_SPACING)
-				_spawn_formation_astroid(at, Vector2.DOWN * GATE_SPEED, row == 1 and column == green)
+				_exam_astroid(at, Vector2.DOWN * GATE_SPEED)
 		await _wait_while_challenge_pending(GATE_INTERVAL)
 
 
@@ -634,14 +652,7 @@ func _outro_wave() -> void:
 		{"text": "Maybe next time?", "portrait": FACE_NEUTRAL,"speaker": "Frog"},
 		{"text": "Next time would be great! I'll hold you to it."},
 	], RED_FROG)
-	# The box counts the one medal earned here, not the save's total. It's only
-	# added to the save the first time (GameProgress.award_tutorial_medal()).
-	var medal := {"text": "Complete the tutorial", "progress": 0, "goal": 1, "done": false}
-	GameShell.set_missions([medal], 0)
-	GameProgress.award_tutorial_medal()
-	medal["done"] = true
-	GameShell.set_missions([medal], 1)
-	GameShell.highlight_missions(4.0)
+	award_level_medal("Complete the tutorial")
 	await talk([
 		{"text": "In the meantime don't forget your medal for cleanup duty. I wish we got paid in actual money but at least the bunker will trade these for some upgrades."},
 	], RED_FROG)
