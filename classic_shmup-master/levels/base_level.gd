@@ -148,6 +148,7 @@ func _ready():
 	pause_keys.name = "PauseMenuKeys"
 	pause_menu.add_child(pause_keys)
 	Stats.powerup_collected.connect(_on_powerup_collected)
+	child_entered_tree.connect(_on_child_entered)
 	setup_enemy_anchor_animation()
 	initialize_level()
 	add_child(multiplier_timer)
@@ -740,6 +741,32 @@ func release_wave_spawn() -> void:
 	_pending_spawns = max(_pending_spawns - 1, 0)
 
 
+# ===== GREEN BORDERS =====
+# Any asteroid in any level can come in with a green border: only a jump destroys it, and
+# it goes off in a big green shockwave (BaseEnemy.set_jump_kill()).
+const GREEN_BORDER_CHANCE := 0.05   # 0-1, also for the pieces medium ones break into
+
+## Override to return false while a level doesn't want random green borders.
+func has_random_greens() -> bool:
+	return true
+
+
+func _on_child_entered(node: Node) -> void:
+	if node is AstroidEnemy and not (node is GrayEnemy) and has_random_greens() and randf() < GREEN_BORDER_CHANCE:
+		_give_green_border.call_deferred(node)   # once the spawn code has finished setting it up
+
+
+## Leaves out the ones with a job of their own: parked mission targets, armored and golden
+## ones, and the rainbow boss's ring.
+func _give_green_border(astroid: AstroidEnemy) -> void:
+	if not is_instance_valid(astroid) or not astroid.is_alive or astroid.jump_kill:
+		return
+	if astroid.hold_at_y >= 0.0 or astroid.armor > 0 or astroid.grants_max_multiplier \
+			or astroid.squad_controlled or not astroid.damage_only_from.is_empty():
+		return
+	astroid.set_jump_kill(true)
+
+
 # ===== DIALOGUE =====
 # Two kinds of dialogue box (drawn by GameShell - see dialogue_ui.gd):
 #
@@ -1179,6 +1206,12 @@ func _on_run_powerup_chosen(powerup: Dictionary) -> void:
 		_abilities_from_pause = false
 		_abilities_menu.open(true)
 		return
+	# The first power-up ever kept: straight to the Abilities menu, which explains itself
+	# (its explainer boxes) the first time there's something in it.
+	if _abilities_menu.needs_explaining():
+		_abilities_from_pause = false
+		_abilities_menu.open()
+		return
 	_finish_won_level()
 
 func _finish_won_level() -> void:
@@ -1261,6 +1294,7 @@ func _start_missions() -> void:
 	if not Stats.powerup_collected.is_connected(_on_mission_powerup_collected):
 		Stats.powerup_collected.connect(_on_mission_powerup_collected)
 	_refresh_missions()
+	_pause_for_intro(GameShell.intro_missions.bind(MISSIONS_INTRO_HOLD))   # not awaited
 	_show_medal_hint_once()   # not awaited - waits a moment, then shows it
 
 
@@ -1280,6 +1314,21 @@ func _show_medal_hint_once() -> void:
 		return
 	GameShell.highlight_missions(MEDAL_HINT_HIGHLIGHT)
 	await talk(MEDAL_HINT_TEXT)
+
+
+const MISSIONS_INTRO_HOLD := 3.5   # seconds the missions show in the middle of the screen at the start
+
+## Runs a panel's intro (GameShell.intro_missions() / intro_tutorial_panel()) with the
+## game paused.
+func _pause_for_intro(intro: Callable) -> void:
+	while get_tree().paused:
+		await get_tree().process_frame
+	is_dialogue_active = true
+	get_tree().paused = true
+	await intro.call()
+	is_dialogue_active = false
+	if is_inside_tree():
+		get_tree().paused = false
 
 
 func _refresh_missions() -> void:
@@ -1505,7 +1554,7 @@ func _setup_abilities_menu() -> void:
 	_abilities_menu.name = "ActiveAbilitiesMenu"
 	pause_menu.get_parent().add_child(_abilities_menu)
 	_abilities_menu.closed.connect(_on_abilities_menu_closed)
-	# No button until power-ups can be kept (the Bubble Bank permanent upgrade).
+	# No button until power-ups can be kept (the Bubble Boons permanent upgrade).
 	if not GameOptions.is_on(GameOptions.ACTIVE_LIMIT) or not PlayerPowerUps.Upgrades.ability_unlocked(PlayerPowerUps.Upgrades.BUBBLES):
 		return
 	var vbox := pause_menu.get_node_or_null("CenterContainer/VBoxContainer")

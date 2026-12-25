@@ -104,7 +104,9 @@ const SAVE_SECTION := "gameplay"
 #    once for older saves.
 # 5: "Limit active abilities" became on by default (2026-12-24), now that the
 #    ability boxes are part of the permanent upgrades - switched on once.
-const SAVE_VERSION := 5
+# 6: "Keep transformations" switched off once (2026-12-25) - it's off by default,
+#    but older saves could still have it on from testing.
+const SAVE_VERSION := 6
 const VERSION_KEY := "_version"
 
 static var values := {
@@ -181,6 +183,14 @@ static func set_int(id: String, value: int) -> void:
 	save()
 
 
+## "Keep transformations", except in tutorials 2.2 - 2.4: the forms have to run out there.
+static func keeps_transformations() -> bool:
+	if not is_on(KEEP_TRANSFORMATIONS):
+		return false
+	var level = GameShell.current_scene()
+	return level == null or not level.has_method("taught_abilities")
+
+
 static func box_types_on() -> bool:
 	"""Boxes are labelled with the type they take whenever the ability limit
 	is on (some may be Any)."""
@@ -251,6 +261,8 @@ static func _ensure_loaded() -> void:
 		values[JUMP_INDICATOR] = true
 	if version < 5:
 		values[ACTIVE_LIMIT] = true
+	if version < 6:
+		values[KEEP_TRANSFORMATIONS] = false
 	if version < SAVE_VERSION:
 		save()
 

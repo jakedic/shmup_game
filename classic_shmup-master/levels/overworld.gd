@@ -163,6 +163,9 @@ func _draw() -> void:
 
 	for node_id in GameProgress.all_nodes():
 		_draw_node(node_id)
+	if not GameProgress.shops_open():
+		for node_id in GameProgress.SHOP_NODES:
+			_draw_closed_shop(_node_position(node_id))
 
 	if GameProgress.shops_open():
 		_draw_currency()
@@ -231,6 +234,23 @@ func _draw_node(node_id: int) -> void:
 	else:
 		draw_circle(pos, radius, color)
 		draw_arc(pos, radius, 0, TAU, 24, Color(0, 0, 0, 0.4), 1.5, true)
+
+
+func _draw_closed_shop(pos: Vector2) -> void:
+	"""A shop before it opens (GameProgress.shops_open()): a dim diamond with a
+	padlock. No lines go to it and it can't be picked."""
+	var r := NODE_RADIUS + 3.0
+	var points := PackedVector2Array([pos + Vector2(0, -r), pos + Vector2(r, 0), pos + Vector2(0, r), pos + Vector2(-r, 0)])
+	draw_colored_polygon(points, Color(0.13, 0.14, 0.2))
+	points.append(points[0])
+	draw_polyline(points, Color(0.35, 0.37, 0.5), 1.0, true)
+	var lock := Color(0.6, 0.62, 0.72)
+	draw_rect(Rect2(pos + Vector2(-3.5, -1.0), Vector2(7.0, 5.0)), lock, true)
+	draw_arc(pos + Vector2(0, -1.0), 2.2, PI, TAU, 10, lock, 1.2, true)
+	var font := ThemeDB.fallback_font
+	var text := "CLOSED"
+	var w: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 6).x
+	draw_string(font, pos + Vector2(-w * 0.5, r + 8.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color(0.6, 0.62, 0.72))
 
 
 func _draw_shop_node(pos: Vector2, radius: float, color: Color) -> void:

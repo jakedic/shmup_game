@@ -26,7 +26,7 @@
 # the first level of a run with the one before it. That first level is the
 # tutorial for the new ability (GameProgress.ABILITY_TUTORIALS).
 #   Phase Absorption        absorbing, transformations
-#   Bubble Bank             bubbles, power-ups, keeping them between levels, the
+#   Bubble Boons            bubbles, power-ups, keeping them between levels, the
 #                           ability boxes (menu and side bar), the full shop
 #   Bubble Battery & Burst  charging and popping bubbles, bubble power-ups, the bubble box
 #   Modifications           the modifier slot under each ability box
@@ -111,14 +111,14 @@ const ALL := [
 	{
 		"id": ABSORB, "page": 1, "step": 1,
 		"name": "Phase Absorption",
-		"description": "At 4x multiplier, press K to absorb an enemy ship and take on its form for a while.",
+		"description": "At 4x multiplier, press K to absorb an enemy ship and take on its form temporarily.",
 		"max_level": 1, "cost": 1,
 		"requirements": [],
 	},
 	{
 		"id": BUBBLES, "page": 1, "step": 2,
-		"name": "Bubble Bank",
-		"description": "Your form turns into a bubble when you press K or it runs out. Absorb the bubble at 4x multiplier to get a power-up, and keep one power-up after every level for the rest of the run.",
+		"name": "Bubble Boons",
+		"description": "Your transformation turns into a bubble when you press K or it runs out. Absorb the bubble at 4x multiplier to get a random power-up, and keep one power-up after every level for the rest of the run.",
 		"max_level": 1, "cost": 1,
 		"requirements": [],
 	},
@@ -140,7 +140,7 @@ const ALL := [
 	{
 		"id": LEVEL_HEAL, "page": 2, "step": 1,
 		"name": "Onsite Overhaul",
-		"description": "Heal part of your max health every time you clear a level. Adds to Meticulous Mending.",
+		"description": "Heal part of your max health every time you clear a level.",
 		"max_level": 10, "cost": 1,
 		"value_base": 0, "per_level": 1, "value_text": "%s%% of max health after each level",
 		"requirements": [],

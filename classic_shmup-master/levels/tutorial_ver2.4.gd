@@ -6,8 +6,9 @@
 #
 # _charge_wave  shoot the bubble to charge it, and destroy 3 of the 6 normal asteroids with it
 # _pop_wave     jump on the bubble to pop it, and destroy 2 armored asteroids with it
+# _random_wave  (RANDOM_WAVE_COUNT times) level_0's asteroid waves, picked at random
 #
-# Both go like this:
+# The first two go like this:
 #   1. Asteroids until 4x multiplier, then one gray ship to absorb (like 2.2).
 #   2. A popup (first time only), then the asteroids for the mission come in.
 #   3. Losing the bubble goes back to 1 to get a new one. The mission keeps its count.
@@ -21,6 +22,14 @@ const DROP_INTERVAL := 0.7
 const SHIP_SPEED := 30.0            # px/s
 const SHIP_RESPAWN_DELAY := 1.0
 const TargetHint := preload("res://effects/target_hint.gd")
+
+# The asteroid waves level_0 picks from (ids in waves/wave_pool.gd). Each one comes
+# up at most once.
+const RANDOM_WAVE_COUNT := 4
+const RANDOM_WAVE_IDS := [
+	"asteroid_dodge", "asteroid_jump", "asteroid_shoot", "asteroid_absorb",
+	"asteroid_final_exam_1", "asteroid_final_exam_2",
+]
 
 const CARD_DELAY := 0.6             # seconds from the absorb to the popup
 
@@ -52,6 +61,7 @@ const POP_CARD := {
 	"text": "Release your bubble (K), then jump on it (L) to pop it in a big explosion. It's strong enough to break armored asteroids!",
 }
 
+var _wave_picks: Array = []   # this play's random waves
 var _charge_targets := {}   # spot -> the asteroid parked there (or on its way)
 
 
@@ -65,7 +75,12 @@ func taught_abilities() -> Array:
 
 func _ready() -> void:
 	super._ready()   # TutorialLevel sets up its full wave list + challenge hooks...
-	waves = [_charge_wave, _pop_wave]   # ...then swap in just these
+	waves = [_charge_wave, _pop_wave]   # ...then swap in these
+	_wave_picks = RANDOM_WAVE_IDS.duplicate()
+	_wave_picks.shuffle()
+	_wave_picks.resize(RANDOM_WAVE_COUNT)
+	for i in RANDOM_WAVE_COUNT:
+		waves.append(_random_wave)
 	max_waves = waves.size()
 
 
@@ -133,6 +148,13 @@ func _pop_wave() -> void:
 			_use_bubble_only()
 			await wait(0.1)
 	_end_wave_early(CHALLENGE_DONE_HOLD)
+
+
+# One of level_0's asteroid waves. No mission.
+func _random_wave() -> void:
+	_set_abilities(true, true, true)
+	clear_challenge()
+	await WavePool.play(self, _wave_picks[current_wave - 2])   # after the charge and pop waves
 
 
 # While the player has a bubble to use: K only releases it (no absorbing it back

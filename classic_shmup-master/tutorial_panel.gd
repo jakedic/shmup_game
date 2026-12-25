@@ -42,6 +42,9 @@ const FADE_IN_TIME := 0.5         # fade_in(): seconds to fade from invisible to
 const FADE_IN_SLIDE := 10.0       # fade_in(): px it slides in from the right while fading
 
 var _area := Rect2(0, 0, 100, 200)   # set by GameShell._layout()
+var _play_area := Rect2(0, 0, 240, 320)   # same
+const PanelIntro := preload("res://panel_intro.gd")
+var _intro := PanelIntro.new()   # shows it in the middle of the screen first
 
 var _panel: PanelContainer
 var _title: Label
@@ -100,6 +103,7 @@ func fade_in() -> void:
 
 
 func clear() -> void:
+	_intro.stop()
 	_state = State.PENDING
 	_has_challenge = false
 	_fade_t = 999.0
@@ -113,12 +117,37 @@ func _apply_fade() -> void:
 	_panel.modulate.a = k * k * (3.0 - 2.0 * k)   # smoothstep
 
 
-func set_layout(area: Rect2) -> void:
+## Show it big in the middle of the screen for `hold` seconds, then move it to its
+## normal spot. Finishes when it's there.
+func intro(hold: float) -> void:
+	_intro.start(hold)
+	_fit()
+	queue_redraw()
+	await _intro.finished
+	_panel.modulate.a = 1.0
+	_fit()
+	queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if _intro.skip(event):
+		get_viewport().set_input_as_handled()
+
+
+func set_layout(area: Rect2, play_area: Rect2) -> void:
 	_area = area
+	_play_area = play_area
 	_fit()
 
 
+func _draw() -> void:
+	_intro.draw_dim(self, _play_area)
+
+
 func _process(delta: float) -> void:
+	if _intro.active:
+		_intro.update(delta)
+		queue_redraw()
 	if _pop_t < CHECK_POP_TIME:
 		_pop_t += delta
 		_checkbox.queue_redraw()
@@ -142,7 +171,7 @@ func _fit() -> void:
 	if _fade_t < FADE_IN_TIME:
 		var k := _fade_t / FADE_IN_TIME
 		slide = FADE_IN_SLIDE * (1.0 - k) * (1.0 - k)
-	_panel.position = Vector2(_area.position.x + (_area.size.x - w) * 0.5 + slide, _area.position.y)
+	_intro.place(_panel, Vector2(_area.position.x + (_area.size.x - w) * 0.5 + slide, _area.position.y), _play_area)
 
 
 # ---------------------------------------------------------------------------

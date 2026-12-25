@@ -363,11 +363,13 @@ func mark_medal_hint_seen() -> void:
 
 func mark_abilities_hint_seen() -> void:
 	"""The Abilities menu's explainer boxes have been shown - never again
-	(until New Game). Saved right away."""
+	(until New Game). Saved right away - outside a run (Test menu, Tutorial screen)
+	it's only remembered until the save is loaded again."""
 	if abilities_hint_seen:
 		return
 	abilities_hint_seen = true
-	save_game()
+	if run_active:
+		save_game()
 
 
 func mark_modifier_hint_seen() -> void:
@@ -504,7 +506,7 @@ func _column(node_id: int) -> int:
 
 
 func all_nodes() -> Array:
-	"""Every node on the map (no shops while they're closed)."""
+	"""Every node the player can go to (no shops while they're closed)."""
 	var out: Array = []
 	for row in LAYERS:
 		out.append_array(row)
@@ -565,7 +567,7 @@ func get_layer_of(node_id: int) -> int:
 
 func get_neighbors(node_id: int) -> Array:
 	if _graph_has_shops != shops_open():
-		_build_graph()   # Bubble Bank was just bought, or a new game started
+		_build_graph()   # Bubble Boons was just bought, or a new game started
 	return _neighbors.get(node_id, [])
 
 
@@ -581,8 +583,8 @@ func get_level_scene(node_id: int) -> String:
 
 
 func shops_open() -> bool:
-	"""Shops are only on the map once Bubble Bank is bought - before that there are
-	no power-ups to buy."""
+	"""Shops open once Bubble Boons is bought - before that there are no power-ups to
+	buy. Closed ones are on the map, but the player can't go there."""
 	return Upgrades.owns(Upgrades.BUBBLES)
 
 

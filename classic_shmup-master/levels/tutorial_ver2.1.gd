@@ -289,14 +289,17 @@ func _drop_astroids(seconds: float) -> void:
 		await wait(ASTROID_INTERVAL)
 
 
+# Random green borders (BaseLevel.GREEN_BORDER_CHANCE) only from the Jump On wave on -
+# that's where the player learns about them.
+func has_random_greens() -> bool:
+	return current_wave >= waves.find(_jump_on_wave)
+
+
 # Every piece of junk counts toward the mission when it's picked up.
 func _on_node_added(node: Node) -> void:
 	super(node)
 	if node is JunkCollectable:
 		node.collected.connect(_on_junk_collected)
-	elif _exam_greens_on and node is AstroidEnemy and randf() < EXAM_GREEN_CHANCE:
-		# Final gauntlet. The border can only be added once it's ready.
-		node.ready.connect(func(): node.set_jump_kill(true), CONNECT_ONE_SHOT)
 
 
 func _on_junk_collected() -> void:
@@ -452,9 +455,7 @@ func _spawn_formation_astroid(at: Vector2, velocity: Vector2, green: bool = fals
 
 # The final gauntlet: patterns that aren't in the earlier waves, in a new order
 # and with new positions every time (replays too). Jumping and shooting both on.
-# Medium astroids keep drifting through the whole time, and every astroid has an
-# EXAM_GREEN_CHANCE chance of a green border (medium ones and the pieces they
-# break into too). Losing all your health stops it right away and starts a new
+# Medium astroids keep drifting through the whole time. Losing all your health stops it right away and starts a new
 # shuffle.
 func _final_exam_wave() -> void:
 	_set_abilities(true, true, false)
@@ -473,7 +474,6 @@ func _final_exam_wave() -> void:
 		], RED_FROG)
 	show_challenge()   # instructions + challenge fade in now that the talking's done
 
-	_exam_greens_on = true
 	_exam_mediums_coming = true
 	_exam_mediums()   # not awaited - runs alongside the sections
 
@@ -490,7 +490,6 @@ func _final_exam_wave() -> void:
 	_wave_over()
 
 
-const EXAM_GREEN_CHANCE := 0.05    # 0-1, for every astroid in the gauntlet
 const EXAM_GAP_MIN := 0.8          # seconds between sections (random between these)
 const EXAM_GAP_MAX := 1.6
 const EXAM_MEDIUM_INTERVAL := 6.0  # seconds between the medium astroids drifting through
@@ -524,7 +523,6 @@ const METEOR_SPEED_MIN := 105.0
 const METEOR_SPEED_MAX := 135.0
 
 var _exam_mediums_coming := false
-var _exam_greens_on := false   # see _on_node_added()
 
 
 ## False once the player has lost all their health (or left).

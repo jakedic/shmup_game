@@ -358,6 +358,13 @@ func fade_in_tutorial_panel() -> void:
 		_tutorial_panel.fade_in()
 
 
+## Or show it big in the middle of the screen for `hold` seconds first, then move it to
+## its spot. Coroutine: finishes when it's there. Doesn't pause by itself.
+func intro_tutorial_panel(hold: float) -> void:
+	if _tutorial_panel:
+		await _tutorial_panel.intro(hold)
+
+
 func clear_tutorial_panel() -> void:
 	if _tutorial_panel:
 		_tutorial_panel.clear()
@@ -370,6 +377,12 @@ func clear_tutorial_panel() -> void:
 func set_missions(missions: Array, medals: int) -> void:
 	if _mission_panel:
 		_mission_panel.set_missions(missions, medals)
+
+
+## Same as intro_tutorial_panel(), for the missions box.
+func intro_missions(hold: float) -> void:
+	if _mission_panel:
+		await _mission_panel.intro(hold)
 
 
 # --- Wide mode (the shop) ---
@@ -1186,7 +1199,7 @@ func _layout() -> void:
 		var right_x := play_pos.x + PLAY_SIZE.x
 		var panel_bottom := _stats_box.position.y - HUD_MARGIN
 		_tutorial_panel.set_layout(Rect2(right_x + HUD_MARGIN, play_pos.y + HUD_MARGIN,
-			max(side_w_right - HUD_MARGIN * 2.0, 40.0), max(panel_bottom - play_pos.y - HUD_MARGIN, 20.0)))
+			max(side_w_right - HUD_MARGIN * 2.0, 40.0), max(panel_bottom - play_pos.y - HUD_MARGIN, 20.0)), Rect2(play_pos, PLAY_SIZE))
 	# Mission panel: same spot (a level never shows both).
 	if _mission_panel and _stats_box:
 		_mission_panel.position = Vector2.ZERO
@@ -1194,7 +1207,7 @@ func _layout() -> void:
 		var mright_x := play_pos.x + PLAY_SIZE.x
 		var mpanel_bottom := _stats_box.position.y - HUD_MARGIN
 		_mission_panel.set_layout(Rect2(mright_x + HUD_MARGIN, play_pos.y + HUD_MARGIN,
-			max(side_w_right - HUD_MARGIN * 2.0, 40.0), max(mpanel_bottom - play_pos.y - HUD_MARGIN, 20.0)))
+			max(side_w_right - HUD_MARGIN * 2.0, 40.0), max(mpanel_bottom - play_pos.y - HUD_MARGIN, 20.0)), Rect2(play_pos, PLAY_SIZE))
 
 
 func _fit_hud_piece(piece: Control, panel_x: float, panel_w: float, max_w: float, bottom: float) -> void:

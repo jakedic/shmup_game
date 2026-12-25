@@ -38,8 +38,11 @@ const PowerAlterations := preload("res://player/power_alterations.gd")
 ## Power-ups picked up during the current level aren't listed - they're
 ## always on until the level ends.
 ##
-## First time it opens (GameProgress.abilities_hint_seen): two explainer boxes,
-## one after another, before the menu can be used, just under the ability boxes.
+##   - by itself, the first time a power-up is kept (needs_explaining())
+##
+## The first time it's open with a kept power-up (GameProgress.abilities_hint_seen): two
+## explainer boxes, one after another, before the menu can be used, just under the
+## ability boxes.
 ## The first time it opens with modifier boxes (the Modifications permanent
 ## upgrade - GameProgress.modifier_hint_seen): a third one, under the first
 ## modifier box. Any key or click moves to the next one.
@@ -132,13 +135,20 @@ func open(is_forced: bool = false) -> void:
 	_opened_msec = Time.get_ticks_msec()
 	# First time: the explainer boxes.
 	_hint_queue = []
-	if not GameProgress.abilities_hint_seen:
+	if needs_explaining():
 		_hint_queue.append_array([0, 1])
 	if _mods() and not GameProgress.modifier_hint_seen:
 		_hint_queue.append(2)
 	_hint = _hint_queue[0] if not _hint_queue.is_empty() else -1
 	show()
 	queue_redraw()
+
+
+## True until the first two explainer boxes have been shown. They wait until there's a kept
+## power-up to equip; then the level (or shop) opens the menu by itself to show them.
+func needs_explaining() -> bool:
+	return not GameProgress.abilities_hint_seen and GameOptions.is_on(GameOptions.ACTIVE_LIMIT) \
+		and not Stats.run_powerup_ids().is_empty()
 
 
 ## Next explainer box (or done - remembered so they never show again).

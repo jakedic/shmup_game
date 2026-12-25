@@ -714,7 +714,7 @@ func _on_extra_life_used() -> void:
 ## keeping (it goes away - no bubble). Called after health hits 0 and an extra
 ## life (or the tutorial) catches it.
 func _end_kept_form() -> void:
-	if GameOptions.is_on(GameOptions.KEEP_TRANSFORMATIONS) and current_form != 'default':
+	if GameOptions.keeps_transformations() and current_form != 'default':
 		PlayerAbsorption.revert_absorption(self)
 
 

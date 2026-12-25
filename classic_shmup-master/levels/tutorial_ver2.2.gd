@@ -35,7 +35,6 @@ const SHIP_SPEED := 30.0          # px/s
 const TargetHint := preload("res://effects/target_hint.gd")
 
 # Gauntlet
-const GREEN_CHANCE := 0.05        # 0-1, chance of a green border for every asteroid in the gauntlet
 const GREEN_RING_ASTROIDS := 9    # normal asteroids around the green one inside the big ring...
 const GREEN_RING_RADIUS := 55.0   # ...and how far from it (same as tutorial_ver2.1's formations)
 const GREEN_CENTER := "green_center"   # group: an asteroid in it always gets a green border
@@ -213,14 +212,11 @@ func _color_part(color: String, ship: PackedScene, card: Dictionary, formation: 
 # The ending: the final exam of tutorial draft 1 (waves/asteroid_final_exam_wave_1.gd
 # and _2.gd), with its own copy of the spawns so changes here don't touch the
 # other levels that use it. What's different:
-#   - every asteroid has a GREEN_CHANCE chance of a green border (medium ones and
-#     the pieces they break into too)
 #   - the big ring has a green asteroid with a ring around it inside, not bombs
 #   - more asteroids between the walls at the end
 # Every ship is a gray one. The level ends once the screen is clear.
 func _gauntlet_wave() -> void:
 	_set_abilities(true, true, true)
-	_greens_on = true
 	begin_challenge({
 		"title": "Final Exam",
 		"text": "Use everything you've learned: move, jump, shoot and absorb.",
@@ -290,17 +286,6 @@ func _gauntlet_wave() -> void:
 		spawn_drift_wave({"enemy": ASTROID_SMALL, "start_side": Side.RIGHT, "start_percent": 0.1, "end_side": Side.LEFT, "end_percent": 0.6, "speed": 60, "start_delay": 8.5 + i * 0.4})
 		spawn_drift_wave({"enemy": ASTROID_SMALL, "start_side": Side.LEFT, "start_percent": 0.2, "end_side": Side.RIGHT, "end_percent": 0.7, "speed": 60, "start_delay": 14.5 + i * 0.4})
 		spawn_drift_wave({"enemy": ASTROID_SMALL, "start_side": Side.RIGHT, "start_percent": 0.2, "end_side": Side.LEFT, "end_percent": 0.7, "speed": 60, "start_delay": 20.5 + i * 0.4})
-
-
-var _greens_on := false   # true once the gauntlet starts
-
-# Gauntlet: every asteroid that comes in rolls for a green border (only a jump
-# destroys it, and it goes off in a green shockwave). Gray ships don't.
-func _on_node_added(node: Node) -> void:
-	super(node)
-	if _greens_on and node is AstroidEnemy and not (node is GrayEnemy) and randf() < GREEN_CHANCE:
-		# The border can only be added once it's ready.
-		node.ready.connect(func(): node.set_jump_kill(true), CONNECT_ONE_SHOT)
 
 
 func spawn_astroid(config: Dictionary) -> void:

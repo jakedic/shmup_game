@@ -145,14 +145,21 @@ func begin_challenge(config: Dictionary) -> void:
 		_last_shield = player.shield
 
 
-## Fade the instructions + challenge into the right side panel. Every wave
+const CHALLENGE_INTRO_HOLD := 3.5   # seconds it shows in the middle of the screen
+
+## Show the instructions + challenge: in the middle of the screen with the game
+## paused, then they move to the right side panel. A replay just fades them into
+## the side panel. Every wave
 ## calls this right after its dialogue / cards (straight away on a replay).
 func show_challenge() -> void:
 	if _challenge.is_empty() or _challenge_shown:
 		return
 	_challenge_shown = true
 	_refresh_challenge_panel()
-	GameShell.fade_in_tutorial_panel()
+	if is_retry():
+		GameShell.fade_in_tutorial_panel()
+	else:
+		_pause_for_intro(GameShell.intro_tutorial_panel.bind(CHALLENGE_INTRO_HOLD))   # not awaited
 
 
 ## No challenge (and no instructions) - the right panel goes away.

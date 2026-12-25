@@ -37,6 +37,9 @@ const POP_TIME := 0.3
 const POP_SCALE := 1.8
 
 var _area := Rect2(0, 0, 100, 200)   # set by GameShell._layout()
+var _play_area := Rect2(0, 0, 240, 320)   # same
+const PanelIntro := preload("res://panel_intro.gd")
+var _intro := PanelIntro.new()   # shows it in the middle of the screen first
 # highlight(): a pulsing gold outline around the box for this many seconds.
 const HIGHLIGHT_COLOR := Color(1.0, 0.85, 0.3)
 var _highlight_left := 0.0
@@ -93,6 +96,7 @@ func set_missions(missions: Array, medals: int) -> void:
 
 
 func clear() -> void:
+	_intro.stop()
 	for r in _row_nodes:
 		r.row.queue_free()
 	_row_nodes.clear()
@@ -109,6 +113,7 @@ func highlight(seconds: float) -> void:
 
 
 func _draw() -> void:
+	_intro.draw_dim(self, _play_area)
 	if _highlight_left <= 0.0 or not _panel or not _panel.visible:
 		return
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0 * TAU * 1.5)
@@ -117,12 +122,33 @@ func _draw() -> void:
 	draw_rect(Rect2(_panel.position, _panel.size).grow(2.0 + pulse * 1.5), c, false, 2.0)
 
 
-func set_layout(area: Rect2) -> void:
+## Show it big in the middle of the screen for `hold` seconds, then move it to its
+## normal spot. Finishes when it's there.
+func intro(hold: float) -> void:
+	_intro.start(hold)
+	_fit()
+	queue_redraw()
+	await _intro.finished
+	_panel.modulate.a = 1.0
+	_fit()
+	queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if _intro.skip(event):
+		get_viewport().set_input_as_handled()
+
+
+func set_layout(area: Rect2, play_area: Rect2) -> void:
 	_area = area
+	_play_area = play_area
 	_fit()
 
 
 func _process(delta: float) -> void:
+	if _intro.active:
+		_intro.update(delta)
+		queue_redraw()
 	if _highlight_left > 0.0:
 		_highlight_left -= delta
 		queue_redraw()
@@ -144,7 +170,7 @@ func _fit() -> void:
 	for r in _row_nodes:
 		r.label.custom_minimum_size.x = max(inner - MEDAL_SIZE - 4.0, 10.0)
 	_panel.size = Vector2(w, 0)
-	_panel.position = Vector2(_area.position.x + (_area.size.x - w) * 0.5, _area.position.y)
+	_intro.place(_panel, Vector2(_area.position.x + (_area.size.x - w) * 0.5, _area.position.y), _play_area)
 
 
 # ---------------------------------------------------------------------------

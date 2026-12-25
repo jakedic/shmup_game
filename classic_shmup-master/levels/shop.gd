@@ -290,6 +290,10 @@ func _process(delta: float) -> void:
 		if Stats.is_over_active_limit():
 			_abilities_menu.open(true)
 			return
+	# The first power-up ever kept was bought here: the Abilities menu explains itself.
+	if _abilities_menu.needs_explaining() and _picker.is_empty() and not (_popup and _popup.visible):
+		_abilities_menu.open()
+		return
 	# Bogo Pogo free items, one at a time once nothing else is open.
 	if _bogo_pending > 0 and _picker.is_empty() and not (_popup and _popup.visible):
 		_bogo_pending -= 1

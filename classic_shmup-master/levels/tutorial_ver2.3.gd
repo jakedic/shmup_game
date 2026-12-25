@@ -2,7 +2,7 @@
 #
 # The tutorial that teaches bubbles: releasing, bouncing and absorbing one, then
 # the power-up choice at the end of a level. The first level after buying Bubble
-# Bank (GameProgress.ABILITY_TUTORIALS).
+# Boons (GameProgress.ABILITY_TUTORIALS).
 #
 # _bubble_wave
 #   1. Asteroids until 4x multiplier, then one gray ship to absorb (like 2.2).

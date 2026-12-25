@@ -64,7 +64,7 @@ static func is_absorb_ready(player: Player) -> bool:
 		and Upgrades.ability_unlocked(Upgrades.ABSORB)
 
 static func can_make_bubbles(player: Player) -> bool:
-	"""Bubbles need the Bubble Bank permanent upgrade, and some levels turn them
+	"""Bubbles need the Bubble Boons permanent upgrade, and some levels turn them
 	off (player.bubble_enabled). Without them a form just runs out."""
 	return player.bubble_enabled and Upgrades.ability_unlocked(Upgrades.BUBBLES)
 
