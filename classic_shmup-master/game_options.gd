@@ -70,8 +70,8 @@ const _OLD_BOX_TYPES := "box_types"
 const ABILITY_MODIFIERS := "ability_modifiers"
 
 # --- Visual ---
-# A border around the ship showing the jump: green = can jump, gray filling in
-# from top to bottom = recharging. See player/jump_ready_outline.gd.
+# A border around the ship showing the jump: gray filling in from top to bottom =
+# recharging, then one green flash = ready (no border after that). See player/jump_ready_outline.gd.
 const JUMP_INDICATOR := "jump_indicator"
 
 const Upgrades := preload("res://upgrades.gd")
@@ -128,7 +128,7 @@ static var _loaded := false
 
 const MENU_ROWS := [
 	{"id": JUMP_INDICATOR, "type": "toggle", "name": "Visual jump indicator",
-		"desc": "Green border around your ship when you can jump. After a jump it fills in gray, top to bottom, until it's ready."},
+		"desc": "After a jump, a gray border fills in around your ship, then flashes green when you can jump again."},
 	{"id": BUBBLE_REABSORB, "type": "toggle", "name": "Absorb bubble for power",
 		"desc": "Get to 4x and absorb your own bubble to get its power-up. Off: combine two bubbles instead."},
 	{"id": NEARBY_ABSORB, "type": "toggle", "name": "Absorb nearby",
