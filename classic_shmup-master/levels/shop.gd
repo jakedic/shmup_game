@@ -3,6 +3,7 @@ const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrow
 const POWERUP_POPUP_SCENE := preload("res://powerup_popup.tscn")
 const TestOptions := preload("res://test_options.gd")
 const Upgrades := preload("res://upgrades.gd")
+const PowerupInfo := preload("res://powerup_info.gd")   # info icon (I key): the detailed description
 const ACTIVE_ABILITIES_MENU_SCRIPT := preload("res://active_abilities_menu.gd")
 const MAP_PAUSE_MENU_SCRIPT := preload("res://map_pause_menu.gd")   # P: Continue / Abilities / Quit
 
@@ -172,6 +173,7 @@ var _opened_msec := Time.get_ticks_msec()   # see MenuKeys.too_soon()
 # than the limit switched on opens the Abilities menu (active_abilities_menu.gd) once any
 # result popup / picker is closed - see _process().
 var _abilities_menu: Control
+var _info_open := false   # the highlighted power-up's detailed description
 var _abilities_pending := false
 var _pause_menu: Control   # map_pause_menu.gd, opened with P
 
@@ -202,7 +204,7 @@ func _ready() -> void:
 	_popup.continue_pressed.connect(func(): _popup.hide())
 
 	_abilities_menu = ACTIVE_ABILITIES_MENU_SCRIPT.new()
-	add_child(_abilities_menu)
+	GameShell.add_overlay(_abilities_menu, self)
 	_abilities_menu.closed.connect(func(): _opened_msec = Time.get_ticks_msec())
 	Stats.active_limit_exceeded.connect(_on_active_limit_exceeded)
 
@@ -364,6 +366,9 @@ func _input(event: InputEvent) -> void:
 		_pause_menu.open()
 		get_viewport().set_input_as_handled()
 		return
+	if not is_paused and _info_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if not _picker.is_empty():
 		_picker_input(event)
 		get_viewport().set_input_as_handled()
@@ -389,6 +394,52 @@ func _input(event: InputEvent) -> void:
 	if MenuKeys.is_confirm(event) and not MenuKeys.too_soon(_opened_msec):
 		get_viewport().set_input_as_handled()
 		_activate(_slots[_cursor])
+
+
+## The power-up the info icon is about: the highlighted card, or the highlighted row of
+## the choice list. {} = none.
+func _info_powerup() -> Dictionary:
+	if not _picker.is_empty():
+		var options: Array = _picker.options
+		return options[clampi(int(_picker.cursor), 0, options.size() - 1)] if not options.is_empty() else {}
+	if _cursor < _slots.size() and _slots[_cursor].kind == "card":
+		return offered[int(_slots[_cursor].index)]
+	return {}
+
+
+## The level its numbers are shown at: the one buying it gives (or the one you have, for
+## selling / recycling it or once it's bought).
+func _info_level(powerup: Dictionary) -> int:
+	var level: int = Stats.get_run_powerup_level(String(powerup.get("id", "")))
+	var gain := 1
+	if not _picker.is_empty():
+		match String(_picker.get("mode", "grant")):
+			"grant": gain = 1
+			"recycle_raise": gain = 2
+			_: gain = 0
+	elif card_bought[int(_slots[_cursor].index)]:
+		gain = 0
+	return clampi(level + gain, 1, PlayerPowerUps.get_max_level(powerup))
+
+
+func _info_input(event: InputEvent) -> bool:
+	var toggle := PowerupInfo.is_info_key(event)
+	if event is InputEventMouseButton and _info_center != Vector2.INF:
+		toggle = PowerupInfo.is_icon_click(make_input_local(event), _info_center)
+	if not toggle or _info_powerup().is_empty():
+		return false
+	_info_open = not _info_open
+	return true
+
+
+var _info_center := Vector2.INF   # where the icon was drawn last
+
+func _draw_info(beside: Rect2) -> void:
+	_info_center = beside.end - Vector2(10, 10)
+	PowerupInfo.draw_icon(self, _info_center, _info_open, true, _picker.is_empty())
+	if _info_open:
+		var p := _info_powerup()
+		PowerupInfo.draw_box(self, p, _info_level(p), beside, Rect2(Vector2.ZERO, size), 230.0)
 
 
 func _move_cursor(dir: Vector2) -> void:
@@ -844,6 +895,9 @@ func _price_color(cost: int, bought: bool) -> Color:
 
 
 func _draw() -> void:
+	_info_center = Vector2.INF
+	if _info_powerup().is_empty():
+		_info_open = false
 	draw_rect(Rect2(Vector2.ZERO, size), BG, true)
 	for star in stars:
 		draw_circle(star, 1.0, Color(1, 1, 1, 0.5))
@@ -883,6 +937,7 @@ func _draw() -> void:
 			_draw_item_tip(slot, font)
 		elif slot.kind == "card":
 			_draw_status_notes(PlayerPowerUps.status_notes(offered[int(slot.index)]), slot.rect, font)
+			_draw_info(slot.rect)
 
 	var hint := "Left: your power-ups" if not is_paused else "Right / J / Esc: back to the shop"
 	draw_string(font, Vector2(MARGIN, size.y - 10), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, SUBTEXT)
@@ -956,10 +1011,12 @@ func _draw_pack(index: int, rect: Rect2, font: Font) -> void:
 	draw_string(font, Vector2(tx, rect.position.y + 10), ptext, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		PlayerPowerUps.fit_font_size(ptext.replace(" ", "_"), tw, 8, 5), color)
 	if is_special:
-		draw_string(font, Vector2(tx, rect.position.y + 22), "%s - Lv %d" % [String(tier.label), int(tier.level)],
-			HORIZONTAL_ALIGNMENT_LEFT, tw, 7, tier_border)
+		var label := "%s - Lv %d" % [String(tier.label), int(tier.level)]
+		draw_string(font, Vector2(tx, rect.position.y + 22), label, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			PlayerPowerUps.fit_font_size(label.replace(" ", "_"), tw, 7, 5), tier_border)
 	else:
-		draw_string(font, Vector2(tx, rect.position.y + 22), "Random power-up", HORIZONTAL_ALIGNMENT_LEFT, tw, 7, SUBTEXT)
+		draw_string(font, Vector2(tx, rect.position.y + 22), "Random power-up", HORIZONTAL_ALIGNMENT_LEFT, -1,
+			PlayerPowerUps.fit_font_size("Random_power-up", tw, 7, 5), SUBTEXT)
 	draw_string(font, Vector2(tx, rect.position.y + 36), "BOUGHT" if pack.bought else "$ %d" % cost,
 		HORIZONTAL_ALIGNMENT_LEFT, tw, 8, _price_color(cost, pack.bought))
 	if pack.bought and pack.result != "":
@@ -1183,7 +1240,7 @@ func _draw_picker(font: Font) -> void:
 	var item: Dictionary = _picker.item
 	var free := bool(_picker.get("free", false))
 	var rows := mini(options.size(), PICKER_ROWS)
-	# Description of the highlighted power-up (and what its next level gives).
+	# Description of the highlighted power-up.
 	var hp: Dictionary = options[clampi(int(_picker.cursor), 0, options.size() - 1)]
 	# Leave room beside the list for its status notes, so they never cover it.
 	var hp_notes: Array = PlayerPowerUps.status_notes(hp)
@@ -1191,10 +1248,6 @@ func _draw_picker(font: Font) -> void:
 	var w := minf(size.x - 40.0 - notes_room, 260.0)
 	var mode := String(_picker.get("mode", "grant"))
 	var desc := String(hp.get("description", ""))
-	if mode == "grant" or mode == "recycle_raise":
-		var next_summary := _next_level_summary(hp)
-		if next_summary != "":
-			desc += "  Next: " + next_summary
 	var desc_lines := _wrap_lines(font, desc, w - 16, 7)
 	var desc_h := 8.0 + desc_lines.size() * 10.0
 	var h := 40.0 + rows * PICKER_ROW_H + desc_h
@@ -1253,6 +1306,7 @@ func _draw_picker(font: Font) -> void:
 		var lv: int = Stats.get_run_powerup_level(pid)
 		draw_string(font, Vector2(row.end.x - 52, row.position.y + 9), to_text, HORIZONTAL_ALIGNMENT_LEFT, 50, 7,
 			GOLD if mode == "scrap" else PlayerPowerUps.level_color(lv + 1))
+	_draw_info(box)
 
 
 func _picker_row_text(p: Dictionary, mode: String) -> String:
@@ -1267,15 +1321,6 @@ func _picker_row_text(p: Dictionary, mode: String) -> String:
 			var top := PlayerPowerUps.get_max_level(p)
 			return "Lv %d -> %d" % [lv, mini(lv + 2, top)]
 	return "Lv %d -> %d" % [lv, lv + 1] if lv > 0 else "New"
-
-
-func _next_level_summary(powerup: Dictionary) -> String:
-	"""The "summary" of the level buying this would give, if it has levels."""
-	var levels: Array = powerup.get("levels", [])
-	var lv: int = Stats.get_run_powerup_level(String(powerup.get("id", "")))
-	if lv < levels.size():
-		return String((levels[lv] as Dictionary).get("summary", ""))
-	return ""
 
 
 func _draw_wrapped_text(font: Font, text: String, x: float, y: float, max_width: float, font_size: int, color: Color) -> void:

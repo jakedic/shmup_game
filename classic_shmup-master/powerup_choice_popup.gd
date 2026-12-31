@@ -1,4 +1,5 @@
 extends Control
+const PowerupInfo := preload("res://powerup_info.gd")   # the info icon + detailed description
 const MenuKeys := preload("res://menu_keys.gd")   # shared menu keys: WASD/arrows + J/Space/Enter
 
 ## Shown once per level - after the last wave is cleared, when the run is
@@ -58,6 +59,11 @@ var _opened_msec := 0   # when show_choices() opened it - see MenuKeys.too_soon(
 # Which card is currently highlighted via keyboard Left/Right.
 var cursor_index: int = 0
 
+# The info icon on the highlighted card, and the detailed description it opens (I key
+# or a click). Drawn on a layer on top of everything else.
+var _info_layer: Control
+var _info_open := false
+
 
 func _ready() -> void:
 	hide()
@@ -67,7 +73,7 @@ func _ready() -> void:
 		_card_panel_styles.append(panel_style)
 	if not _card_panel_styles.is_empty():
 		_default_bg_color = _card_panel_styles[0].bg_color
-	# Level line per card ("LV 2/3 - Speed x1.75") for leveled power-ups,
+	# Level line per card ("LV 2/3") for leveled power-ups,
 	# added in code so no level scene needs editing. Hidden otherwise.
 	for card in cards:
 		var vbox: Node = card.get_node("Margin/VBoxContainer")
@@ -78,6 +84,10 @@ func _ready() -> void:
 		level_label.add_theme_font_size_override("font_size", 8)
 		vbox.add_child(level_label)
 		vbox.move_child(level_label, 1)   # right under the name
+		var icon_room := Control.new()   # keeps the text clear of the info icon
+		icon_room.custom_minimum_size.y = 9
+		icon_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vbox.add_child(icon_room)
 
 	# Status notes (pollinated / sticky / seeded) for the HIGHLIGHTED card,
 	# under the cards - the cards fill the width, so there's no room beside
@@ -89,6 +99,34 @@ func _ready() -> void:
 	var cards_row: Node = cards[0].get_parent()
 	cards_row.get_parent().add_child(_status_row)
 	cards_row.get_parent().move_child(_status_row, cards_row.get_index() + 1)
+
+	_info_layer = Control.new()
+	_info_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_info_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_info_layer.draw.connect(_draw_info)
+	add_child(_info_layer)
+
+
+func _process(_delta: float) -> void:
+	if visible:
+		_info_layer.queue_redraw()
+
+
+## A card in this node's own coordinates.
+func _card_rect(i: int) -> Rect2:
+	return get_global_transform().affine_inverse() * (cards[i].get_global_transform() * Rect2(Vector2.ZERO, cards[i].size))
+
+
+func _info_center(i: int) -> Vector2:
+	return _card_rect(i).end - Vector2(12, 12)
+
+
+func _draw_info() -> void:
+	for i in _offered.size():
+		PowerupInfo.draw_icon(_info_layer, _info_center(i), _info_open and i == cursor_index, i == cursor_index)
+	if _info_open and cursor_index < _offered.size():
+		var p: Dictionary = _offered[cursor_index]
+		PowerupInfo.draw_box(_info_layer, p, maxi(int(p.get("display_level", 1)), 1), _card_rect(cursor_index), Rect2(Vector2.ZERO, size), 210.0)
 
 
 const PowerupPopupScript := preload("res://powerup_popup.gd")
@@ -118,6 +156,7 @@ func show_choices(powerups: Array) -> void:
 	_card_accents.clear()
 	_card_names.clear()
 	cursor_index = 0
+	_info_open = false
 
 	for i in range(cards.size()):
 		var card: PanelContainer = cards[i]
@@ -132,9 +171,8 @@ func show_choices(powerups: Array) -> void:
 			# BaseLevel._offer_run_powerup_choice()).
 			var level_label: Label = card.get_node("Margin/VBoxContainer/LevelLabel")
 			var badge := PlayerPowerUps.level_badge_text(powerup.get("display_level", 0), powerup.get("max_level", 1))
-			var summary: String = powerup.get("level_summary", "")
 			level_label.visible = badge != ""
-			level_label.text = badge if summary == "" else "%s\n%s" % [badge, summary]
+			level_label.text = badge   # its numbers are in the info box
 			level_label.add_theme_color_override("font_color", PlayerPowerUps.level_color(powerup.get("display_level", 0)))
 			card.show()
 		else:
@@ -208,6 +246,20 @@ func _play_pop_in() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or _offered.is_empty():
 		return
+
+	if PowerupInfo.is_info_key(event):
+		_info_open = not _info_open
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton:
+		for i in _offered.size():
+			if PowerupInfo.is_icon_click(make_input_local(event), _info_center(i)):
+				_info_open = not _info_open or i != cursor_index
+				if i != cursor_index:
+					cursor_index = i
+					_update_selection_highlight()
+				get_viewport().set_input_as_handled()
+				return
 
 	if _offered.size() > 1:
 		if event.is_action_pressed("right"):

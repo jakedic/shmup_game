@@ -11,7 +11,12 @@ extends Control
 ## after that does it start listening for a key/button press to dismiss
 ## itself, at which point it emits continue_pressed for BaseLevel to unpause.
 
+## I (or a click on the info icon, bottom right) opens a box with the detailed
+## description (powerup_info.gd) instead of closing the popup.
+
 signal continue_pressed
+
+const PowerupInfo := preload("res://powerup_info.gd")
 
 const MIN_DISPLAY_TIME := 1.0
 
@@ -48,6 +53,9 @@ var summary_label: Label
 var _pip_level := 0
 var _pip_max := 0
 var _accent := DEFAULT_ACCENT_COLOR
+var _powerup: Dictionary = {}
+var _info_layer: Control   # draws the info icon and its box, on top of the rest
+var _info_open := false
 
 
 func _ready() -> void:
@@ -63,6 +71,12 @@ func _ready() -> void:
 	title_bar.add_theme_stylebox_override("panel", title_bar_style)
 	_build_level_widgets()
 	_build_status_box()
+	(box.get_node("Margin") as MarginContainer).add_theme_constant_override("margin_bottom", 18)   # room for the info icon
+	_info_layer = Control.new()
+	_info_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_info_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_info_layer.draw.connect(_draw_info)
+	add_child(_info_layer)
 
 
 # ----- Status notes -----
@@ -114,9 +128,30 @@ func _fit_name(width: float) -> void:
 	summary_label.custom_minimum_size.x = width
 
 
+func _info_center() -> Vector2:
+	var r := Rect2((box.get_parent() as Control).position + box.position, box.size)
+	return r.end - Vector2(11, 11)
+
+
+func _draw_info() -> void:
+	PowerupInfo.draw_icon(_info_layer, _info_center(), _info_open)
+	if _info_open:
+		var r := Rect2((box.get_parent() as Control).position + box.position, box.size)
+		PowerupInfo.draw_box(_info_layer, _powerup, maxi(int(_powerup.get("display_level", 1)), 1), r, Rect2(Vector2.ZERO, size))
+
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if PowerupInfo.is_info_key(event) or (event is InputEventMouseButton and PowerupInfo.is_icon_click(make_input_local(event), _info_center())):
+		_info_open = not _info_open
+		get_viewport().set_input_as_handled()
+
+
 func _process(_delta: float) -> void:
 	if not visible:
 		return
+	_info_layer.queue_redraw()
 	var center: Control = box.get_parent()
 	if not _status_box.visible:
 		center.position = Vector2.ZERO
@@ -212,6 +247,8 @@ func show_powerup(powerup: Dictionary, accent_color: Color = DEFAULT_ACCENT_COLO
 	accent_color (e.g. yellow for a yellow-enemy power-up - see
 	PlayerPowerUps.get_accent_color_for_powerup_id()), and start the
 	minimum-display countdown before the player can dismiss it."""
+	_powerup = powerup
+	_info_open = false
 	name_label.text = powerup.get("name", "Power-Up!").to_upper()
 	description_label.text = powerup.get("description", "")
 
@@ -236,7 +273,7 @@ func _show_level(powerup: Dictionary, accent_color: Color) -> void:
 	level_label.visible = has_levels
 	pip_bar.visible = has_levels
 	var summary: String = powerup.get("level_summary", "")
-	summary_label.visible = summary != ""
+	summary_label.visible = summary != "" and not powerup.has("details")   # the numbers are in the info box
 	summary_label.text = summary
 	summary_label.add_theme_color_override("font_color", accent_color.lightened(0.35))
 

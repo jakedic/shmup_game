@@ -34,7 +34,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	hide()
 	_abilities_menu = ACTIVE_ABILITIES_MENU_SCRIPT.new()
-	add_child(_abilities_menu)
+	GameShell.add_overlay(_abilities_menu, self)
 	_abilities_menu.closed.connect(_on_abilities_closed)
 
 

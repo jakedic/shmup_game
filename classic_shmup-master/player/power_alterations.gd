@@ -74,115 +74,165 @@ const COLOR_NAMES := {"yellow": "Yellow", "orange": "Orange", "white": "White", 
 const ALTERATIONS := {
 	"pollen": {
 		"yellow": {"id": "residue_refuge", "name": "Residue Refuge", "implemented": true,
-			"description": "Stepping into pollen residue this ability leaves puts you in stinger mode (once per patch).",
+			"description": "Touching this ability's pollen makes you invulnerable for a moment, and you sting the first enemy you touch.",
+			"details": "Stepping into pollen from this ability puts you in stinger mode for {} {second|seconds}, once per patch.",
+			"detail_values": ["1", "1.5", "2"],
 			"levels": ["Stinger mode for 1s", "Stinger mode for 1.5s", "Stinger mode for 2s"],
 			"values": [0.5, 0.75, 1.0]},
 		"white": {"id": "debilitating_dust", "name": "Debilitating Dust", "implemented": true,
-			"description": "Enemies this ability pollinates take even more damage, and the first hit after they're pollinated does +0.5 damage.",
+			"description": "Enemies this ability pollinates take even more damage.",
+			"details": "Enemies this ability pollinates take {} more damage instead of 25%, and the first hit after they're pollinated does 0.5 extra damage.",
+			"detail_values": ["27.5%", "30%", "32.5%"],
 			"levels": ["+27.5% damage taken", "+30% damage taken", "+32.5% damage taken"],
 			"values": [0.275, 0.30, 0.325]},
 		"orange": {"id": "pervasive_powder", "name": "Pervasive Powder", "implemented": true,
-			"description": "Enemies this ability pollinates leave a bigger patch of pollen when they're destroyed, and enemies move slower in this ability's pollen.",
+			"description": "Enemies this ability pollinates leave behind a bigger patch of pollen, and its pollen slows enemies.",
+			"details": "Enemies this ability pollinates leave behind a patch of pollen {}x as big when they're destroyed. Enemies move {} slower in this ability's pollen.",
+			"detail_values": [["1.25", "10%"], ["1.5", "20%"], ["1.75", "25%"]],
 			"levels": ["Death residue x1.25 size, 10% slower in pollen", "Death residue x1.5 size, 20% slower in pollen", "Death residue x1.75 size, 25% slower in pollen"],
 			"values": [1.25, 1.5, 1.75]},
 		"gray": {"id": "power_pollen", "name": "Power Pollen", "implemented": true,
-			"description": "Pollination from this ability lasts longer before it wears off.",
+			"description": "Pollination from this ability lasts longer.",
+			"details": "Pollination from this ability lasts {}x as long.",
+			"detail_values": ["1.1", "1.2", "1.3"],
 			"levels": ["Pollination lasts x1.1", "Pollination lasts x1.2", "Pollination lasts x1.3"],
 			"values": [1.1, 1.2, 1.3]},
 	},
 	"honey": {
 		"white": {"id": "extra_sticky", "name": "Extra Sticky", "implemented": true,
-			"description": "Sticky from this ability slows enemies even more, and enemies close to a sticky one are slowed the same while they stay close.",
+			"description": "Sticky from this ability slows enemies even more, along with other enemies close to them.",
+			"details": "Sticky from this ability slows enemies by {} instead of 40%. Enemies close to them are slowed too.",
+			"detail_values": ["50%", "60%", "70%"],
 			"levels": ["Sticky slows 50%", "Sticky slows 60%", "Sticky slows 70%"],
 			"values": [1.25, 1.5, 1.75]},
 		"yellow": {"id": "attracting_flys", "name": "Attracting Flys", "implemented": true,
-			"description": "Enemies made sticky by this ability attract a swarm of flies that slowly damage them.",
+			"description": "Enemies this ability makes sticky attract flies that slowly damage them.",
+			"details": "Enemies this ability makes sticky attract flies that do {} damage per second.",
+			"detail_values": ["0.3", "0.375", "0.45"],
 			"levels": ["Flies: 0.3 damage/s", "Flies: 0.375 damage/s", "Flies: 0.45 damage/s"],
 			"values": [1.0, 1.25, 1.5]},
 		"orange": {"id": "healthy_honey", "name": "Healthy Honey", "implemented": true,
-			"description": "Killing enough enemies made sticky by this ability grants a honeycomb.",
+			"description": "Killing enough enemies made sticky by this ability gives you a honeycomb, which blocks a hit.",
+			"details": "Every {} kills of enemies made sticky by this ability give you a honeycomb that blocks the next hit you take.",
+			"detail_values": ["15", "12", "10"],
 			"levels": ["Honeycomb every 15 sticky kills", "Honeycomb every 12 sticky kills", "Honeycomb every 10 sticky kills"],
 			"values": [15.0, 12.0, 10.0]},
 		"gray": {"id": "hardy_honey", "name": "Hardy Honey", "implemented": true,
 			"description": "Sticky from this ability lasts longer.",
+			"details": "Sticky from this ability lasts {}x as long.",
+			"detail_values": ["1.1", "1.2", "1.3"],
 			"levels": ["Sticky lasts x1.1", "Sticky lasts x1.2", "Sticky lasts x1.3"],
 			"values": [1.1, 1.2, 1.3]},
 	},
 	"seeded": {
 		"yellow": {"id": "nourishing_nutrients", "name": "Nourishing Nutrients", "implemented": true,
-			"description": "Flowers blooming on enemies this ability seeded deal more damage when no other enemy is close by.",
+			"description": "Flowers that bloom from this ability do more damage when no other enemies are close.",
+			"details": "Flowers that bloom from this ability do {}x damage when no other enemies are close.",
+			"detail_values": ["1.25", "1.5", "1.75"],
 			"levels": ["Bloom damage x1.25", "Bloom damage x1.5", "Bloom damage x1.75"],
 			"values": [1.25, 1.5, 1.75]},
 		"orange": {"id": "pharmacutical_petals", "name": "Pharmacutical Petals", "implemented": true,
-			"description": "Petals from enemies this ability seeded heal you more. Every 20 picked up in a level raises your max health by 1.",
+			"description": "Petals from enemies this ability seeded heal you more.",
+			"details": "Petals from enemies this ability seeded heal {} health instead of 1. Every 20 you pick up in a level raise your max health by 1.",
+			"detail_values": ["1.5", "2", "2.5"],
 			"levels": ["Petals heal 1.5", "Petals heal 2", "Petals heal 2.5"],
 			"values": [1.5, 2.0, 2.5]},
 		"white": {"id": "photosynthesis", "name": "Photosynthesis", "implemented": true,
-			"description": "Hitting an enemy this ability seeded with a laser increases the damage its bloom does (with a small explosion).",
+			"description": "Hitting an enemy this ability seeded with a laser makes its bloom do more damage.",
+			"details": "Hitting an enemy this ability seeded with a laser makes its bloom do {}x damage.",
+			"detail_values": ["1.5", "2", "2.5"],
 			"levels": ["Laser-hit blooms x1.5", "Laser-hit blooms x2", "Laser-hit blooms x2.5"],
 			"values": [1.5, 2.0, 2.5]},
 		"gray": {"id": "strengthened_seeds", "name": "Strengthened Seeds", "implemented": true,
-			"description": "Seeds from this ability last longer, so their blooms do more damage.",
+			"description": "Seeds from this ability last longer and bloom for more damage.",
+			"details": "Seeds from this ability last {}x as long and bloom for {}x damage.",
+			"detail_values": [["1.1", "1.1"], ["1.2", "1.2"], ["1.3", "1.3"]],
 			"levels": ["Seeded lasts x1.1", "Seeded lasts x1.2", "Seeded lasts x1.3"],
 			"values": [1.1, 1.2, 1.3]},
 	},
 	"stinger_mode": {
 		"gray": {"id": "severe_stinger", "name": "Severe Stinger", "implemented": true,
-			"description": "In this ability's stinger mode, your stinger does more damage.",
+			"description": "This ability's stinger does more damage.",
+			"details": "This ability's stinger does {}x damage.",
+			"detail_values": ["1.5", "2", "2.5"],
 			"levels": ["Stinger damage x1.5", "Stinger damage x2", "Stinger damage x2.5"],
 			"values": [1.5, 2.0, 2.5]},
 		"yellow": {"id": "silt_shelter", "name": "Silt Shelter", "implemented": true,
-			"description": "When this ability's stinger stings an enemy, it leaves behind a long-lasting patch of pollen residue.",
+			"description": "Stinging an enemy with this ability leaves pollen behind.",
+			"details": "Stinging an enemy with this ability leaves behind a patch of pollen that lasts {} seconds.",
+			"detail_values": ["2.5", "3.1", "3.75"],
 			"levels": ["Residue lasts 2.5s", "Residue lasts ~3.1s", "Residue lasts 3.75s"],
 			"values": [1.0, 1.25, 1.5]},
 		"orange": {"id": "supplementary_stinging", "name": "Supplementary Stinging", "implemented": true,
-			"description": "After this ability's stinger stings an enemy, extra stingers shoot out forward (half damage each).",
+			"description": "Stinging an enemy with this ability fires extra stingers forward.",
+			"details": "Stinging an enemy with this ability fires {} extra {stinger|stingers} forward. Each one does half damage.",
+			"detail_values": ["1", "2", "3"],
 			"levels": ["+1 extra sting", "+2 extra stings", "+3 extra stings"],
 			"values": [1.0, 2.0, 3.0]},
 		"white": {"id": "salvation_sting", "name": "Salvation Sting", "implemented": true,
-			"description": "Damage done by this ability's stinger heals you.",
+			"description": "Stinging an enemy with this ability heals you.",
+			"details": "Stinging an enemy with this ability heals you for {} of the damage it does.",
+			"detail_values": ["20%", "30%", "40%"],
 			"levels": ["Heal 20% of stinger damage", "Heal 30% of stinger damage", "Heal 40% of stinger damage"],
 			"values": [0.2, 0.3, 0.4]},
 	},
 	"comb": {
 		"gray": {"id": "architectural_integrity", "name": "Architectural Integrity", "implemented": true,
-			"description": "Honeycombs from this ability last longer, and you can hold one more honeycomb.",
+			"description": "Honeycombs from this ability last longer, and you can hold more of them.",
+			"details": "Honeycombs from this ability last {}x as long, and you can hold 1 more.",
+			"detail_values": ["1.25", "1.5", "1.75"],
 			"levels": ["Its honeycombs last x1.25", "Its honeycombs last x1.5", "Its honeycombs last x1.75"],
 			"values": [1.25, 1.5, 1.75]},
 		"orange": {"id": "syrup_stockpile", "name": "Syrup Stockpile", "implemented": true,
-			"description": "While you hold a honeycomb from this ability, killing sticky enemies fills it with honey. Every 5 sticky kills permanently raises your max health.",
+			"description": "Killing sticky enemies while you hold a honeycomb from this ability raises your max health.",
+			"details": "While you hold a honeycomb from this ability, every 5 sticky enemies you kill raise your max health by {} for the rest of the run.",
+			"detail_values": ["1", "1.5", "2"],
 			"levels": ["+1 max health per 5 kills", "+1.5 max health per 5 kills", "+2 max health per 5 kills"],
 			"values": [1.0, 1.5, 2.0]},
 		"white": {"id": "healing_hive", "name": "Healing Hive", "implemented": true,
-			"description": "Whenever this ability gives you a honeycomb, you heal a little.",
+			"description": "Getting a honeycomb from this ability heals you.",
+			"details": "Getting a honeycomb from this ability heals you for {} health.",
+			"detail_values": ["1", "1.5", "2"],
 			"levels": ["Heal 1 per honeycomb", "Heal 1.5 per honeycomb", "Heal 2 per honeycomb"],
 			"values": [1.0, 1.5, 2.0]},
 		"yellow": {"id": "cloaking_comb", "name": "Cloaking Comb", "implemented": true,
-			"description": "While you hold honeycombs from this ability, you take less damage (for each one you hold).",
+			"description": "You take less damage while you hold honeycombs from this ability.",
+			"details": "You take {} less damage for each honeycomb from this ability you're holding.",
+			"detail_values": ["5%", "7.5%", "10%"],
 			"levels": ["-5% damage per honeycomb", "-7.5% damage per honeycomb", "-10% damage per honeycomb"],
 			"values": [0.05, 0.075, 0.1]},
 	},
 	"laser": {
 		"orange": {"id": "speedy_synthesis", "name": "Speedy Synthesis", "implemented": true,
-			"description": "Lasers from this ability charge faster and sweep in an arc as they fire.",
+			"description": "Lasers from this ability charge faster and sweep from side to side.",
+			"details": "Lasers from this ability charge in {} of the normal time, and sweep in a 30 degree arc as they fire.",
+			"detail_values": ["80%", "70%", "60%"],
 			"levels": ["Laser charge 80%", "Laser charge 70%", "Laser charge 60%"],
 			"values": [0.8, 0.7, 0.6]},
 		"gray": {"id": "long_lasting_laser", "name": "Long Lasting Laser", "implemented": true,
 			"description": "Lasers from this ability last longer.",
+			"details": "Lasers from this ability last {}x as long.",
+			"detail_values": ["1.1", "1.2", "1.3"],
 			"levels": ["Lasers last x1.1", "Lasers last x1.2", "Lasers last x1.3"],
 			"values": [1.1, 1.2, 1.3]},
 		"white": {"id": "beneficial_beam", "name": "Beneficial Beam", "implemented": true,
-			"description": "Lasers from this ability have a chance to seed the enemies they hit.",
+			"description": "Lasers from this ability sometimes seed the enemies they hit.",
+			"details": "Lasers from this ability have a {} chance to seed each enemy they hit.",
+			"detail_values": ["10%", "15%", "20%"],
 			"levels": ["10% chance to seed", "15% chance to seed", "20% chance to seed"],
 			"values": [0.1, 0.15, 0.2]},
 		"yellow": {"id": "booming_beam", "name": "Booming Beam", "implemented": true,
 			"description": "Lasers from this ability do more damage to enemies that are far away.",
+			"details": "Lasers from this ability do {}x damage to enemies more than 30% of the screen away.",
+			"detail_values": ["1.1", "1.2", "1.3"],
 			"levels": ["Laser damage x1.1", "Laser damage x1.2", "Laser damage x1.3"],
 			"values": [1.1, 1.2, 1.3]},
 	},
 	"stat": {
 		"any": {"id": "additional_power", "name": "Additional Power", "implemented": true,
-			"description": "Enhances this ability even more: it keeps going up past level 3, the same way it did from level 1 to 3.",
+			"description": "Makes this ability even stronger.",
+			"details": "This ability acts as if it was level {}, even though its highest level is 3.",
+			"detail_values": ["4", "5", "6"],
 			"levels": ["Ability acts as level 4", "Ability acts as level 5", "Ability acts as level 6"],
 			"values": [4.0, 5.0, 6.0]},
 	},
@@ -287,28 +337,34 @@ static func any_ability_has(alteration_id: String) -> float:
 	return best
 
 
-static func describe(ability_id: String, modifier_id: String) -> String:
-	"""Text for the Abilities menu when a filled modifier box is highlighted:
-	the alteration, not the power-up in the box."""
+static func describe(ability_id: String, modifier_id: String, detailed := false) -> String:
+	"""What this modifier does to this ability, without its name: the short
+	description, or the detailed one with its numbers (which are between
+	*asterisks* - see PlayerPowerUps.get_details())."""
 	var t := alteration_type(ability_id)
 	var c := color_of(modifier_id)
 	if ability_id == "":
-		return "Put an ability in the box above first."
+		return "Put an ability in the box next to it first."
 	if t == "":
 		return "%s has no alteration type, so modifiers don't change it." % \
 			String(PlayerPowerUps.get_powerup_by_id(ability_id).get("name", ability_id))
 	if c == "":
-		return "Mixed power-ups don't give an alteration - use a yellow, orange, white or gray one."
+		return "Mixed power-ups don't do anything as modifiers - use a yellow, orange, white or gray one."
 	var row := lookup(ability_id, modifier_id)
 	if row.is_empty():
 		return "%s + %s: no alteration yet (does nothing for now)." % [TYPE_NAMES.get(t, t), COLOR_NAMES.get(c, c)]
+	if not detailed:
+		return row["description"]
 	var lv := clampi(Stats.get_owned_level(modifier_id), 1, 3)
-	var text := "%s (Lv%d): %s" % [row["name"], lv, row["description"]]
-	var lt: String = row["levels"][lv - 1]
-	if lt != "":
-		text += "  (" + lt + ")"
+	var text := PlayerPowerUps.fill_details(row["details"], row["detail_values"], lv)
 	if row["id"] == "additional_power":
 		var p := PlayerPowerUps.get_powerup_by_id(ability_id)
 		if PlayerPowerUps.is_leveled(p) and PlayerPowerUps.get_max_level(p) >= 2:
-			text += "  Now: " + PlayerPowerUps.extrapolated_summary(p, PlayerPowerUps.get_max_level(p) + lv) + "."
+			text += " " + PlayerPowerUps.get_details(p, PlayerPowerUps.get_max_level(p) + lv)
 	return text
+
+
+static func level_text(ability_id: String, modifier_id: String) -> String:
+	"""Short line with the modifier's numbers ("Sticky lasts x1.1"), "" if it does nothing."""
+	var row := lookup(ability_id, modifier_id)
+	return "" if row.is_empty() else String(row["levels"][clampi(Stats.get_owned_level(modifier_id), 1, 3) - 1])

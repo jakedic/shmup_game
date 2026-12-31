@@ -44,6 +44,8 @@ const DIM_COLOR := Color(0, 0, 0, 0.55)
 const CARD_WIDTH := 200.0
 const TITLE_FONT_SIZE := 16
 const TEXT_FONT_SIZE := 8
+const LONG_TEXT := 170            # texts longer than this many characters...
+const LONG_TEXT_FONT_SIZE := 7    # ...are a bit smaller, so the card fits the screen
 const PROMPT_FONT_SIZE := 7
 const VIDEO_SIZE := Vector2(120, 160)   # 3:4, same shape as the play area
 # A card with "sections" is wider so its side-by-side columns get more room
@@ -137,6 +139,7 @@ func show_card(config: Dictionary) -> void:
 	var text := str(config.get("text", ""))
 	_text.text = text
 	_text.visible = text != ""
+	_text.add_theme_font_size_override("font_size", LONG_TEXT_FONT_SIZE if text.length() > LONG_TEXT else TEXT_FONT_SIZE)
 
 	_clear_sections()
 	var sections: Array = config.get("sections", [])
@@ -212,6 +215,9 @@ func _fit() -> void:
 	_dim.position = _play_rect.position
 	_dim.size = _play_rect.size
 	_text.custom_minimum_size.x = _card_width - 16.0
+	# Long titles shrink to stay on one line.
+	_title.add_theme_font_size_override("font_size",
+		PlayerPowerUps.fit_font_size(_title.text.replace(" ", "_"), _card_width - 24.0, TITLE_FONT_SIZE, 9))
 	_panel.size = Vector2(_card_width, 0)
 	_panel.position = _play_rect.position + (_play_rect.size - _panel.size) * 0.5
 

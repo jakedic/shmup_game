@@ -315,7 +315,7 @@ func _build() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 4)
 	vb.add_child(header)
-	var title := _label(14, TITLE_COLOR)
+	var title := _label(12, TITLE_COLOR)
 	title.text = "PERMANENT UPGRADES"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)

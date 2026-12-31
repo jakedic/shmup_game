@@ -349,6 +349,7 @@ func _tooltip_for(it: Dictionary) -> Dictionary:
 		var lv := Stats.get_run_powerup_level(id)
 		return {"title": "MODIFIER: " + pname.to_upper(), "accent": PlayerPowerUps.get_accent_color_for_powerup_id(id),
 			"border": MOD_COLOR, "level_text": "LEVEL %d" % lv,
+			"summary": PowerAlterations.level_text(String(it.get("main", "")), id),
 			"desc": PowerAlterations.describe(String(it.get("main", "")), id)}
 	if id == "":
 		if kind == "level":

@@ -1552,7 +1552,7 @@ var _abilities_from_pause := false
 func _setup_abilities_menu() -> void:
 	_abilities_menu = ACTIVE_ABILITIES_MENU_SCRIPT.new()
 	_abilities_menu.name = "ActiveAbilitiesMenu"
-	pause_menu.get_parent().add_child(_abilities_menu)
+	GameShell.add_overlay(_abilities_menu, self)
 	_abilities_menu.closed.connect(_on_abilities_menu_closed)
 	# No button until power-ups can be kept (the Bubble Boons permanent upgrade).
 	if not GameOptions.is_on(GameOptions.ACTIVE_LIMIT) or not PlayerPowerUps.Upgrades.ability_unlocked(PlayerPowerUps.Upgrades.BUBBLES):

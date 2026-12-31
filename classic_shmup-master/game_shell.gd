@@ -991,6 +991,22 @@ func _build_dialogue() -> void:
 	_ui.add_child(_info_card)
 
 
+## Puts a full-screen menu on top of everything, side panels included, instead of inside
+## the play area. It goes away with `owner_node` (the level, shop or menu that uses it).
+func add_overlay(overlay: Control, owner_node: Node) -> void:
+	_ui.add_child(overlay)
+	var owner_id := owner_node.get_instance_id()
+	owner_node.tree_exited.connect(func(): _drop_overlay.call_deferred(overlay, owner_id))
+
+
+func _drop_overlay(overlay, owner_id: int) -> void:
+	var owner_node := instance_from_id(owner_id) as Node
+	if owner_node and owner_node.is_inside_tree():
+		return   # it was only moved
+	if is_instance_valid(overlay):
+		overlay.queue_free()
+
+
 func _build_absorb_prompt() -> void:
 	"""Stats box, in place of the multiplier row: small looping
 	hitting-button clip on the left, "ABSORB! (K)" on the right. Hidden
