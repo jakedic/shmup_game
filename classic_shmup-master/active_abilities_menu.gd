@@ -9,8 +9,8 @@ const PowerAlterations := preload("res://player/power_alterations.gd")
 ## Covers the whole window, side panels included (GameShell.add_overlay()):
 ##
 ##   ABILITIES
-##        ship        PRIMARY SHOT           COLLECTED    PLACED
-##     (blown up)  -----[ability ] [MOD]     POWER-UPS        IN
+##        ship        PRIMARY SHOT           COLLECTED
+##     (blown up)  -----[ability ] [MOD]     POWER-UPS      SLOT
 ##                    SECONDARY SHOT         the list
 ##                   -----[ability ] [MOD]   ...
 ##                      description of whatever is highlighted
@@ -166,7 +166,6 @@ var picking_box := -1        # box chosen, waiting for a power-up (-1 = none)
 var picking_mod := false     # ...and whether it's its modifier box
 var scroll := 0              # first list row shown
 var _message := ""           # shown at the bottom instead of the description, until the next move
-var _new_ids: Array = []      # power-ups that just came in without a free box ("NEW" in the list)
 var _hover_big := -1          # zoomed in: the big box the mouse is on (0 ability, 1 modifier, -1 none)
 var _opened_msec := 0
 var _zoom := 0.0             # 0 = whole ship and all boxes, 1 = zoomed in on one
@@ -242,7 +241,6 @@ func open(is_forced: bool = false) -> void:
 	_border = 1.0
 	scroll = 0
 	_message = ""
-	_new_ids = benched
 	_hover_big = -1
 	if not benched.is_empty():
 		# Point the list at the (first) new one, ready for a swap.
@@ -1059,9 +1057,9 @@ func _draw_box_cursor(r: Rect2, box: int, mod: bool) -> void:
 func _draw_list(font: Font) -> void:
 	var rows := _entries()
 	var l := _list_rect()
-	for i in 2:   # two short lines each: the column is narrow
+	draw_string(font, Vector2(l.position.x, l.position.y + 19.5), "SLOT", HORIZONTAL_ALIGNMENT_RIGHT, l.size.x - 3.0, TITLE_FONT, HEADING)
+	for i in 2:   # two short lines: the column is narrow
 		draw_string(font, Vector2(l.position.x, l.position.y + 8.5 + i * 11.0), ["COLLECTED", "POWER-UPS"][i], HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_FONT, HEADING)
-		draw_string(font, Vector2(l.position.x, l.position.y + 8.5 + i * 11.0), ["PLACED", "IN"][i], HORIZONTAL_ALIGNMENT_RIGHT, l.size.x - 3.0, TITLE_FONT, HEADING)
 	if rows.is_empty():
 		draw_multiline_string(font, Vector2(l.position.x, l.position.y + LIST_LABEL_H + 10), "No power-ups kept for this run yet.",
 			HORIZONTAL_ALIGNMENT_LEFT, l.size.x, 7, -1, DIM_TEXT)
@@ -1111,8 +1109,8 @@ func _draw_list(font: Font) -> void:
 			PlayerPowerUps.fit_font_size(pname.replace(" ", "_"), tw, 7, 4), text_color)
 		var lv := Stats.get_run_powerup_level(id)
 		draw_string(font, Vector2(tx, r.position.y + 15.5), "LV %d" % lv, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, PlayerPowerUps.level_color(lv))
-		var status := "NEW" if id in _new_ids else "OFF"
-		var status_color := GOLD if id in _new_ids else DIM_TEXT
+		var status := "UNUSED"
+		var status_color := DIM_TEXT
 		if box >= 0:
 			status = _box_title(box)
 			status_color = GREEN

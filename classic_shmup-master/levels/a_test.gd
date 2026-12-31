@@ -1,40 +1,26 @@
 # a_test.gd
 #
-# Scratch level. Right now: a blank level for testing the Abilities menu.
-# Nothing spawns and it never ends. The player starts with RANDOM_POWERUPS
-# random power-ups kept for the run, different ones every time: one that fits
-# each type of ability box, and spares to try in the modifier boxes. Open the menu with P (pause) > Abilities.
+# Scratch level. Right now: opens the shop (levels/shop.tscn), for testing it.
+# It's the real shop, so any change to shop.gd shows up here. You start with
+# START_MONEY and RANDOM_POWERUPS random power-ups kept for the run, different
+# ones every time (upgrading, scrapping and recycling need some you already
+# have). Leaving the shop goes back to the Test menu; launch a_test again for
+# new stock.
 extends BaseLevel
 
-const Upgrades := preload("res://upgrades.gd")
-
-const RANDOM_POWERUPS := 8
-
-
-# What the player can do here. Take out Upgrades.MODIFICATIONS to see the menu
-# without modifier boxes.
-func taught_abilities() -> Array:
-	return [Upgrades.ABSORB, Upgrades.BUBBLES, Upgrades.BUBBLE_POWERS, Upgrades.MODIFICATIONS]
+const START_MONEY := 50000
+const RANDOM_POWERUPS := 5
 
 
+# No super(): nothing of a normal level is needed.
 func _ready() -> void:
-	enemy_scenes = []
-	max_waves = 1
-	super()
+	set_process(false)
+	set_physics_process(false)
+	TestOptions.launched_from_test_menu = true   # also when this scene is run directly
+	Stats.clear_currency()
+	Stats.add_currency(START_MONEY)
 	_give_random_powerups()
-
-
-func has_missions() -> bool:
-	return false
-
-
-# Nothing to spawn, and no enemies left doesn't end the level.
-func spawn_enemies() -> void:
-	pass
-
-
-func handle_wave_completion() -> void:
-	pass
+	GameShell.change_scene("res://levels/shop.tscn")
 
 
 func _give_random_powerups() -> void:

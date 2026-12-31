@@ -32,15 +32,13 @@ static func is_icon_click(event: InputEvent, center: Vector2) -> bool:
 		and event.position.distance_to(center) <= ICON_R + 3.0
 
 
-static func draw_icon(on: CanvasItem, center: Vector2, open: bool, show_key: bool = true, key_above: bool = false) -> void:
+static func draw_icon(on: CanvasItem, center: Vector2, open: bool, show_key: bool = true) -> void:
 	var font := ThemeDB.fallback_font
 	var color := Color(1.0, 0.85, 0.35) if open else Color(0.75, 0.85, 1.0)
 	on.draw_circle(center, ICON_R, Color(0.05, 0.06, 0.14), true, -1.0, true)
 	on.draw_circle(center, ICON_R, color, false, 1.0, true)
 	on.draw_string(font, center + Vector2(-ICON_R, 2.7), "i", HORIZONTAL_ALIGNMENT_CENTER, ICON_R * 2.0, 8, color)
-	if show_key and key_above:
-		on.draw_string(font, center + Vector2(-15, -ICON_R - 2.5), "I KEY", HORIZONTAL_ALIGNMENT_CENTER, 30, 5, Color(color, 0.8))
-	elif show_key:
+	if show_key:
 		on.draw_string(font, center + Vector2(-ICON_R - 32.0, 2.0), "I KEY", HORIZONTAL_ALIGNMENT_RIGHT, 30, 5, Color(color, 0.8))
 
 
@@ -112,7 +110,7 @@ static func rich_height(text: String, width: float, size: int) -> float:
 
 
 ## Draws `text` from its top left corner, wrapped to `width`.
-static func draw_rich(on: CanvasItem, at: Vector2, text: String, width: float, size: int, color: Color) -> void:
+static func draw_rich(on: CanvasItem, at: Vector2, text: String, width: float, size: int, color: Color, value_color: Color = VALUE) -> void:
 	var font := ThemeDB.fallback_font
 	var y := at.y + font.get_ascent(size)
 	for line in _wrap(text, width, size):
@@ -121,9 +119,9 @@ static func draw_rich(on: CanvasItem, at: Vector2, text: String, width: float, s
 			for piece in pieces:
 				var f: Font = bold_font() if piece[1] else font
 				var w := f.get_string_size(piece[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-				on.draw_string(f, Vector2(x, y), piece[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size, VALUE if piece[1] else color)
+				on.draw_string(f, Vector2(x, y), piece[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size, value_color if piece[1] else color)
 				if piece[1]:
-					on.draw_line(Vector2(x, y + 1.6), Vector2(x + w - 0.5, y + 1.6), VALUE, 0.8)
+					on.draw_line(Vector2(x, y + 1.6), Vector2(x + w - 0.5, y + 1.6), value_color, 0.8)
 				x += w
 			x += _space(size)
 		y += font.get_height(size)
